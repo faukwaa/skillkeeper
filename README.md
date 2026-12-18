@@ -41,7 +41,7 @@ SM="python3 $HOME/.agents/skills/skillkeeper/scripts/skillkeeper.py"
 $SM agents                       # 78 known agents, which dirs exist here
 $SM unify --dry-run              # see what would be consolidated
 $SM unify                        # consolidate into ~/.agents/skills + link back
-$SM scan                         # build catalog, show category counts / conflicts
+$SM scan                         # build catalog, show categories / conflicts
 $SM list --category 前端设计       # browse
 $SM stats
 $SM dupes                        # same-name conflicts + similar pairs
