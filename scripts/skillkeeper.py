@@ -291,7 +291,7 @@ def tokens(text):
 
 
 def name_tokens(name):
-    return {t for t in re.split(r"[-_:/.\]+", (name or "").lower()) if t and t not in STOP}
+    return {t for t in re.split(r"[-_:/.]+ ", (name or "").lower()) if t and t not in STOP}
 
 
 def dice(a, b):
