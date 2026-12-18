@@ -6,7 +6,7 @@
 
 同时用 Claude Code、Codex、Cursor、Gemini CLI、GitHub Copilot、OpenCode、Qoder、Windsurf、Trae、Roo、Kilo、Kiro、Cline、Continue、Goose、Amp……用着用着，你机器上的 `skills/` 目录大概率已经是一团重复拷贝、过期副本和互相打架的触发词。
 
-`skillkeeper` 是一个 Agent Skill（同时是独立 CLI），帮你做五件事：
+`skillkeeper` 是一个 Agent Skill（同时附带独立 CLI），装上之后你只需要在 Agent 里用自然语言提需求，它会帮你：
 
 - 盘点并分类所有 skill，生成一句话摘要；
 - 检测重复、同名冲突和高度相似的 skill；
@@ -17,25 +17,68 @@
 ## 特性
 
 - **盘点与分类**：扫描真源 `~/.agents/skills`、所有已检测 agent 的全局/项目 skill 目录（内置 78 个 agent 映射，来源 [`skills` CLI](https://github.com/vercel-labs/skills)）、插件缓存和当前仓库。规则分类 + 逐条 overrides（分类 / 一句话摘要 / 标签 / 备注）。
-- **安装前预检**：`check <本地目录 | owner/repo | git地址>` 或 `--name/--desc`，与目录中所有 skill 比对（名称词、描述 Dice 相似度、内容哈希、分类），给出结论：可装 / 中度相似 / 高度相似 / 重复 / 同名冲突，并附建议。
-- **带守卫的安装**：`install` 先预检，重复/冲突会阻断（除非 `--force`），然后仓库走 `npx skills add`、本地目录直接复制，并规范化软链。
-- **查重与冲突**：`dupes` 列出同名冲突（如插件遮蔽了用户级 skill）和相似对及原因；`doctor` 做健康检查。
-- **跨工具统一**：`unify` 把散落在各 agent 目录里的实目录并入 `~/.agents/skills` 并回链（软链；`--copy` 用复制）。完全相同的副本备份后去重，内容不同的保留原样并报告冲突。
-- **安全清理**：两种模式任选——`disable`（可逆，移到 `~/.agents/skills-disabled/`，摘除软链，`restore` 还原）或 `delete --yes`（先 tar.gz 备份到 `trash/` 再删）。`purge --yes` 清空禁用区。
-- **自动巡检 Hook**：`hook-install` 给 Claude Code / Qoder CN 的 `settings.json` 加 `SessionStart` hook（JSON `additionalContext`），新装 skill 时自动扫描并在下一次会话提示一次相似/冲突结论，平时静默。
+- **安装前预检**：对比候选 skill 与已有目录（名称词、描述 Dice 相似度、内容哈希、分类），给出结论：可装 / 中度相似 / 高度相似 / 重复 / 同名冲突，并附建议。
+- **带守卫的安装**：预检不通过会阻断安装（除非你明确要求强制安装）。
+- **查重与冲突**：列出同名冲突（如插件遮蔽了用户级 skill）和相似对及原因；提供健康检查。
+- **跨工具统一**：把散落在各 agent 目录里的实目录并入 `~/.agents/skills` 并回链。完全相同的副本备份后去重，内容不同的保留原样并报告冲突。
+- **安全清理**：可逆禁用（移到 `~/.agents/skills-disabled/`，摘除软链，可恢复）或备份后删除（先 tar.gz 备份到 `trash/` 再删）。
+- **自动巡检 Hook**：新装 skill 后，下一次会话自动提示一次相似/冲突结论，平时静默。
 - **零依赖**：单个 Python 3.8+ 脚本，只用标准库，支持 macOS / Linux / Windows。
 
-## 安装
+## 在 Agent 里使用
 
-作为 Agent Skill（推荐）：
+### 1. 安装 skill
+
+推荐用 `skills` CLI 全局安装：
 
 ```bash
 npx skills add faukwaa/skillkeeper -g -y
 ```
 
-或手动：把 `SKILL.md` 和 `scripts/` 复制到 `~/.agents/skills/skillkeeper/`。
+或手动把本仓库的 `SKILL.md` 和 `scripts/` 复制到 `~/.agents/skills/skillkeeper/`。
 
-或直接克隆跑 CLI：
+安装后重启/新开一个 Agent 会话即可生效。
+
+### 2. 直接用自然语言提需求
+
+不需要记命令，在任意支持 Agent Skills 的 AI 编程工具里直接说就行，Agent 会读取 `SKILL.md`、调用内置脚本并汇报结果：
+
+| 你可以这样说 | Agent 会做什么 |
+|---|---|
+| “盘点一下我装了哪些 skill” / “我的 skill 都装在哪” | 列出检测到的 agent 目录、skill 数量、分类统计和来源 |
+| “帮我整理分类我的 skills，每个写一句中文摘要” | 扫描并写入分类、中文摘要、标签（保存到 overrides，不改上游 SKILL.md） |
+| “有没有重复或者相似、冲突的 skill？” | 列出同名冲突、相似对及原因，并给出健康检查结果 |
+| “我想装这个 skill：`vercel-labs/agent-skills`” | **先自动预检**，可装才安装；重复/冲突会列出匹配项让你决定 |
+| “把各个工具目录里的 skill 统一一下” | 先展示 `dry-run` 计划，确认后并入 `~/.agents/skills` 并回链 |
+| “禁用 xxx skill” / “恢复 xxx skill” | 可逆禁用或恢复，并同步处理各 agent 目录里的软链 |
+| “删除 xxx skill” / “清空禁用区” | 说明影响并等你确认后再备份删除 |
+| “给 skill 加上新 skill 自动巡检” | 把 SessionStart hook 写入检测到的 Agent 配置 |
+
+换一种说法也没关系，只要表达出上述意图即可。
+
+### 3. 让 Agent 安装新 skill 时会发生什么
+
+1. Agent 先运行预检（本地目录、`owner/repo`、git 地址，或你给出的名称/描述）。
+2. 预检结果：
+   - **可装**：继续安装；
+   - **中度相似**：展示相似项，你确认后继续；
+   - **重复 / 同名冲突 / 高度相似**：Agent 不会擅自安装，而是列出最相似的 skill（id、分数、原因），让你选择复用已有、改名、跳过或强制安装。
+3. 安装完成后刷新目录，并告诉你新 skill 的分类和如何调整。
+
+### 4. 让 Agent 清理 skill 时会发生什么
+
+Agent 会先说明会影响哪些软链/副本，然后让你选择：
+
+- **禁用（推荐）**：可逆，之后可以随时恢复；
+- **删除**：先打包备份，再移除。
+
+未经你明确确认，Agent 不会执行删除。
+
+## 手动使用 CLI（可选）
+
+适合想在终端里直接操作、写脚本或接入 CI 的场景。
+
+克隆仓库后直接运行：
 
 ```bash
 git clone https://github.com/faukwaa/skillkeeper.git
@@ -43,7 +86,7 @@ cd skillkeeper
 python3 scripts/skillkeeper.py scan
 ```
 
-## 快速开始
+已作为 skill 安装的话，脚本在 `~/.agents/skills/skillkeeper/scripts/skillkeeper.py`：
 
 ```bash
 SM="python3 $HOME/.agents/skills/skillkeeper/scripts/skillkeeper.py"
@@ -70,7 +113,7 @@ $SM purge --yes
 $SM hook-install                    # 给检测到的 settings.json 装 SessionStart hook
 ```
 
-## 命令速查
+### 命令速查
 
 | 命令 | 作用 |
 |---|---|
@@ -142,7 +185,7 @@ $SM hook-install                    # 给检测到的 settings.json 装 SessionS
 
 ## Hook（自动巡检）
 
-`$SM hook-install` 会向存在的 `~/.claude/settings.json`、`~/.qoder-cn/settings.json` 追加一个 `SessionStart` hook（原文件先备份）。会话启动时若 `~/.agents/skills` 出现了上次扫描后新增的 skill，会自动重扫、比对并注入一条简洁提示，否则静默。
+`$SM hook-install`（或直接在 Agent 里让它安装巡检 hook）会向存在的 `~/.claude/settings.json`、`~/.qoder-cn/settings.json` 追加一个 `SessionStart` hook（原文件先备份）。会话启动时若 `~/.agents/skills` 出现了上次扫描后新增的 skill，会自动重扫、比对并注入一条简洁提示，否则静默。
 
 手动配置（任何支持 Claude 兼容 `SessionStart` hook 的工具）：
 

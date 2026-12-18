@@ -9,25 +9,68 @@ If you use Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode, Qod
 ## Features
 
 - **Inventory & classify** — scans the canonical store (`~/.agents/skills`), every detected agent's global/project skill dirs (78 agents known via [`skills` CLI](https://github.com/vercel-labs/skills) registry), plugin caches, and the current repo. Rule-based categories + per-skill overrides (category, one-line summary, tags, notes).
-- **Pre-install check** — `check <local-dir | owner/repo | git-url>` (or `--name/--desc`) compares the candidate against your catalog (name tokens, description Dice similarity, content hash, category) and returns a verdict: `可装` / similar / duplicate / same-name conflict, with advice.
-- **Guarded install** — `install` runs the check first, blocks on duplicates/conflicts unless `--force`, then delegates to `npx skills add` for repos (or copies local dirs) and normalizes links.
-- **Duplicate & conflict detection** — `dupes` lists same-name conflicts (e.g. a plugin shadowing a user skill) and similar pairs with reasons; `doctor` runs a health check.
-- **Unify** — `unify` moves real skill dirs scattered across agent directories into `~/.agents/skills` and links them back (symlink, or copy with `--copy`). Identical copies are backed up and deduped; differing copies are reported and left untouched.
-- **Safe cleanup** — two modes for every skill: `disable` (reversible, moved to `~/.agents/skills-disabled/`, links detached, `restore` to undo) or `delete --yes` (tar.gz backup to `trash/` first). `purge --yes` empties the disabled store.
-- **Auto-watch hook** — `hook-install` adds a `SessionStart` hook (Claude Code / Qoder CN compatible JSON `additionalContext`) that auto-scans newly installed skills and tells you once if they look similar to or conflict with existing ones.
+- **Pre-install check** — compares a candidate against your catalog (name tokens, description Dice similarity, content hash, category) and returns a verdict: `可装` / similar / duplicate / same-name conflict, with advice.
+- **Guarded install** — the pre-install check runs first; duplicates/conflicts block installation unless you explicitly ask to force it.
+- **Duplicate & conflict detection** — lists same-name conflicts (e.g. a plugin shadowing a user skill) and similar pairs with reasons; includes a health check.
+- **Unify** — moves real skill dirs scattered across agent directories into `~/.agents/skills` and links them back. Identical copies are backed up and deduped; differing copies are reported and left untouched.
+- **Safe cleanup** — reversible `disable` (moved to `~/.agents/skills-disabled/`, links detached, restorable) or backup-then-delete (tar.gz to `trash/` first).
+- **Auto-watch hook** — after a new skill is installed, the next session gets a one-time similarity/conflict notice; silent otherwise.
 - **Zero dependencies** — single Python 3.8+ script using only the standard library. macOS, Linux, Windows.
 
-## Install
+## Use inside an agent
 
-As an Agent Skill (recommended):
+### 1. Install the skill
+
+Recommended, via the `skills` CLI:
 
 ```bash
 npx skills add faukwaa/skillkeeper -g -y
 ```
 
-Or manually: copy `SKILL.md` and `scripts/` into `~/.agents/skills/skillkeeper/`.
+Or manually copy `SKILL.md` and `scripts/` into `~/.agents/skills/skillkeeper/`.
 
-Or just clone and run the CLI:
+Start (or restart) a session in any supported agent — the skill is picked up automatically.
+
+### 2. Just ask in natural language
+
+You don't need to memorize commands. Ask in any Agent Skills–capable AI coding tool; the agent reads `SKILL.md`, runs the bundled script, and reports back:
+
+| You can say | What the agent does |
+|---|---|
+| "What skills do I have installed?" / "Where are my skills stored?" | Lists detected agent dirs, skill counts, category stats, and sources |
+| "Organize and classify my skills, add a one-line summary for each" | Classifies each skill and writes category/summary/tags to overrides (never rewrites upstream SKILL.md) |
+| "Are there any duplicate, similar, or conflicting skills?" | Lists same-name conflicts and similar pairs with reasons, plus a health check |
+| "I want to install `vercel-labs/agent-skills`" | **Runs the pre-install check first**; installs only if clear, or shows matches and lets you decide |
+| "Unify the skill directories across my tools" | Shows a dry-run plan first, then consolidates into `~/.agents/skills` and links back after you confirm |
+| "Disable xxx skill" / "Restore xxx skill" | Reversible disable/restore, including detaching/recreating agent symlinks |
+| "Delete xxx skill" / "Empty the disabled store" | Explains the impact and waits for your confirmation before backing up and deleting |
+| "Set up auto-checks for newly installed skills" | Writes the SessionStart hook into detected agent settings |
+
+Any phrasing that expresses the intent works.
+
+### 3. What happens when you ask the agent to install a skill
+
+1. The agent runs the pre-install check (local dir, `owner/repo`, git URL, or the name/description you provide).
+2. Verdict handling:
+   - **可装** — proceeds with installation;
+   - **中度相似** — shows matches and continues after your confirmation;
+   - **重复 / 同名冲突 / 高度相似** — does NOT install silently; lists top matches (id, score, reasons) and asks you to choose: reuse existing / rename / skip / force.
+3. After installation it refreshes the catalog and tells you the new skill's category and how to tweak it.
+
+### 4. What happens when you ask the agent to clean up
+
+The agent explains which links/copies are affected, then asks you to choose:
+
+- **Disable (recommended)** — reversible, can be restored later;
+- **Delete** — backed up first, then removed.
+
+Nothing is deleted without your explicit confirmation.
+
+## Manual CLI (optional)
+
+Useful when you want to work directly in a terminal, write scripts, or wire it into CI.
+
+Clone and run:
 
 ```bash
 git clone https://github.com/faukwaa/skillkeeper.git
@@ -35,7 +78,7 @@ cd skillkeeper
 python3 scripts/skillkeeper.py scan
 ```
 
-## Quick start
+If installed as a skill, the script lives at `~/.agents/skills/skillkeeper/scripts/skillkeeper.py`:
 
 ```bash
 SM="python3 $HOME/.agents/skills/skillkeeper/scripts/skillkeeper.py"
@@ -62,6 +105,28 @@ $SM purge --yes
 $SM hook-install                 # add SessionStart hook to detected settings.json
 ```
 
+### Command reference
+
+| Command | Purpose |
+|---|---|
+| `agents` | List known agents and which skill dirs exist here |
+| `scan` | Rescan all sources and rebuild catalog; print category counts, broken links, same-name conflicts, uncategorized |
+| `list [--category C] [--type user\|plugin\|project] [--search Q] [--json]` | List skills (category / source / summary) |
+| `show <ref>` | Full record of one skill |
+| `stats` | Counts by category/source, files, size |
+| `dupes [--threshold 0.3] [--limit N]` | Same-name conflicts + similar pairs with reasons |
+| `doctor` | Health check: unregistered/stale entries, broken links, same-name, high similarity, not-unified real dirs |
+| `check <dir\|owner/repo\|git-url> \| --name X --desc Y` | Pre-install check; exit code `2` on blocking verdicts |
+| `install <target> [--agent a,b] [--force]` | check → install (`npx skills add` for repos, copy for local dirs) → normalize links → rescan |
+| `classify <ref> [--category C] [--summary S] [--tags a,b] [--note N] [--alias a,b]` | Write overrides for category/summary/tags/note/aliases |
+| `unify [--dry-run] [--copy]` | Move real dirs from agent dirs into canonical store and link back |
+| `disable <name>` / `restore <name>` / `disabled` | Reversible disable / restore / list disabled |
+| `delete <name> --yes` | tar.gz backup to `trash/` then remove from canonical store + detach links |
+| `purge --yes` | Permanently empty the disabled store |
+| `hook` / `hook-install [--file settings.json]` | SessionStart hook entry / install into detected agent settings |
+
+> Note: blocking verdicts from `check` (duplicate / same-name conflict / high similarity) exit with code `2`, ready for scripts and CI.
+
 ## How the check works
 
 For each candidate skill, every catalog entry is scored:
@@ -72,6 +137,13 @@ For each candidate skill, every catalog entry is scored:
 - identical `SKILL.md` hash.
 
 Verdict thresholds: ≥ 0.55 high similarity, ≥ 0.30 moderate similarity (configurable with `--threshold`). Exit code is `2` when something blocking is found, so it can be used in scripts/CI.
+
+## Core model
+
+- **Canonical store**: `~/.agents/skills/` holds the real skill dirs. Other agent dirs are expected to be symlinks here; falls back to copies where symlinks are unavailable.
+- **Agent dirs**: `scripts/agents.json` maps 78 agents → global + project skill dirs (Claude Code `~/.claude/skills`, Codex `~/.agents/skills` + legacy `~/.codex/skills`, Cursor `~/.cursor/skills`, Gemini `~/.gemini/skills`, Qoder CN `~/.qoder-cn/skills`, ...). Run `$SM agents` to see what's detected.
+- **Data**: `~/.agents/skillkeeper/`.
+- **Disabled store**: `~/.agents/skills-disabled/`.
 
 ## Supported agents
 
@@ -92,11 +164,20 @@ Verdict thresholds: ≥ 0.55 high similarity, ≥ 0.30 moderate similarity (conf
 - `plugin_globs` — glob patterns for marketplace/plugin skills to include in the catalog. `{home}` and `{config}` are expanded.
 - `SKILLMGR_HOME` env var overrides the home directory (used by tests).
 
-Data lives in `~/.agents/skillkeeper/`: `catalog.json` (generated; do not edit), `overrides.json` (your category/summary/tags/note/aliases overrides), `state.json`, `trash/`, `backup/`.
+Data lives in `~/.agents/skillkeeper/`:
+
+| File/Dir | Purpose |
+|---|---|
+| `catalog.json` | Generated catalog; do not edit |
+| `overrides.json` | Category / summary / tags / note / alias overrides |
+| `state.json` | Hook scan state |
+| `config.json` | Optional config |
+| `trash/` | `delete` tar.gz backups and manifest |
+| `backup/` | Copies backed up during `unify` dedupe |
 
 ## Hook (auto check after install)
 
-`$SM hook-install` adds a `SessionStart` hook to `~/.claude/settings.json` and `~/.qoder-cn/settings.json` (whichever exist; originals are backed up). On session start, if new skill directories appeared in `~/.agents/skills` since the last scan, the hook rescans, compares them with the catalog and injects one concise message; it stays silent otherwise.
+`hook-install` adds a `SessionStart` hook to `~/.claude/settings.json` and `~/.qoder-cn/settings.json` (whichever exist; originals are backed up). On session start, if new skill directories appeared in `~/.agents/skills` since the last scan, the hook rescans, compares them with the catalog and injects one concise message; it stays silent otherwise.
 
 Manual hook config (any tool that supports Claude-compatible `SessionStart` hooks):
 
