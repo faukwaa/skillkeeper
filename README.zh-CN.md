@@ -35,7 +35,7 @@
 npx skills add faukwaa/skillkeeper -g -y
 ```
 
-或手动把本仓库的 `SKILL.md` 和 `scripts/` 复制到 `~/.agents/skills/skillkeeper/`。
+或手动把本仓库的 `SKILL.md` 和 `scripts/` 复制到 `~/.agents/skills/skillkeeper/`（Windows 见下方“Windows 使用说明”）。
 
 安装后重启/新开一个 Agent 会话即可生效。
 
@@ -113,7 +113,71 @@ $SM purge --yes
 $SM hook-install                    # 给检测到的 settings.json 装 SessionStart hook
 ```
 
-### 命令速查
+## Windows 使用说明
+
+需要先安装 Python 3.8+ 和 Node.js（仅 `npx skills add` 及相关安装命令需要 Node）。Windows 下用 `py -3`（Python Launcher）或 `python` 代替示例里的 `python3`。
+
+**安装**（PowerShell）：
+
+```powershell
+npx skills add faukwaa/skillkeeper -g -y
+```
+
+或手动复制：
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.agents\skills\skillkeeper" | Out-Null
+Copy-Item SKILL.md "$HOME\.agents\skills\skillkeeper\" -Recurse
+Copy-Item scripts "$HOME\.agents\skills\skillkeeper\" -Recurse
+```
+
+**直接运行 CLI**（PowerShell）：
+
+```powershell
+git clone https://github.com/faukwaa/skillkeeper.git
+cd skillkeeper
+py -3 scripts\skillkeeper.py scan
+
+# 已作为 skill 安装时：
+$SM = "$HOME\.agents\skills\skillkeeper\scripts\skillkeeper.py"
+python "$SM" agents
+python "$SM" unify --dry-run
+python "$SM" scan
+python "$SM" list --category 前端设计
+python "$SM" check vercel-labs/agent-skills
+```
+
+CMD 下路径用 `%USERPROFILE%`：
+
+```bat
+python "%USERPROFILE%\.agents\skills\skillkeeper\scripts\skillkeeper.py" scan
+```
+
+数据目录在 `C:\Users\<用户名>\.agents\` 下：真源 `skills\`、数据 `skillkeeper\`、禁用区 `skills-disabled\`。
+
+**软链权限**：Windows 默认需要开启“开发者模式”或以管理员身份运行，才能创建符号链接。没有权限时 `unify` 会自动退化为复制；也可以显式使用 `unify --copy`，或在 `C:\Users\<用户名>\.agents\skillkeeper\config.json` 里设置：
+
+```json
+{
+  "copy_mode": true
+}
+```
+
+注意：复制模式下，`disable` / `delete` 无法像软链那样从其他 agent 目录摘除副本，需要手动清理对应副本。
+
+**Hook**：`hook-install` 生成的命令是 POSIX shell 语法（含 `2>/dev/null || true`），在 cmd / PowerShell 下可能无法执行。如果 Windows 上的工具不是用 Git Bash 等 POSIX shell 运行 hook，请手动写入 `settings.json`（JSON 中反斜杠需写成 `\\`）：
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "py -3 \"C:\\Users\\<用户名>\\.agents\\skills\\skillkeeper\\scripts\\skillkeeper.py\" hook" } ] }
+    ]
+  }
+}
+```
+
+## CLI 命令速查
 
 | 命令 | 作用 |
 |---|---|

@@ -27,7 +27,7 @@ Recommended, via the `skills` CLI:
 npx skills add faukwaa/skillkeeper -g -y
 ```
 
-Or manually copy `SKILL.md` and `scripts/` into `~/.agents/skills/skillkeeper/`.
+Or manually copy `SKILL.md` and `scripts/` into `~/.agents/skills/skillkeeper/` (see "Windows usage" below for Windows).
 
 Start (or restart) a session in any supported agent — the skill is picked up automatically.
 
@@ -105,7 +105,71 @@ $SM purge --yes
 $SM hook-install                 # add SessionStart hook to detected settings.json
 ```
 
-### Command reference
+## Windows usage
+
+Requires Python 3.8+ and Node.js (Node is only needed for `npx skills add` and related install commands). On Windows use `py -3` (Python Launcher) or `python` instead of `python3`.
+
+**Install** (PowerShell):
+
+```powershell
+npx skills add faukwaa/skillkeeper -g -y
+```
+
+Or copy manually:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.agents\skills\skillkeeper" | Out-Null
+Copy-Item SKILL.md "$HOME\.agents\skills\skillkeeper\" -Recurse
+Copy-Item scripts "$HOME\.agents\skills\skillkeeper\" -Recurse
+```
+
+**Run the CLI directly** (PowerShell):
+
+```powershell
+git clone https://github.com/faukwaa/skillkeeper.git
+cd skillkeeper
+py -3 scripts\skillkeeper.py scan
+
+# when installed as a skill:
+$SM = "$HOME\.agents\skills\skillkeeper\scripts\skillkeeper.py"
+python "$SM" agents
+python "$SM" unify --dry-run
+python "$SM" scan
+python "$SM" list --category 前端设计
+python "$SM" check vercel-labs/agent-skills
+```
+
+In CMD, use `%USERPROFILE%`:
+
+```bat
+python "%USERPROFILE%\.agents\skills\skillkeeper\scripts\skillkeeper.py" scan
+```
+
+Data lives under `C:\Users\<you>\.agents\`: canonical store `skills\`, data `skillkeeper\`, disabled store `skills-disabled\`.
+
+**Symlink permissions**: Windows requires Developer Mode or an elevated (administrator) shell to create symlinks by default. Without permission, `unify` automatically falls back to copying; you can also pass `unify --copy` or set this in `C:\Users\<you>\.agents\skillkeeper\config.json`:
+
+```json
+{
+  "copy_mode": true
+}
+```
+
+Note: in copy mode, `disable` / `delete` cannot detach copies in other agent dirs the way symlinks are detached — remove those copies manually.
+
+**Hook**: `hook-install` generates a POSIX shell command (with `2>/dev/null || true`) that may not work in cmd / PowerShell. If your Windows tool does not run hook commands through a POSIX shell such as Git Bash, configure it manually in `settings.json` (escape backslashes as `\\` in JSON):
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "py -3 \"C:\\Users\\<you>\\.agents\\skills\\skillkeeper\\scripts\\skillkeeper.py\" hook" } ] }
+    ]
+  }
+}
+```
+
+## CLI command reference
 
 | Command | Purpose |
 |---|---|
