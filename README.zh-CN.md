@@ -6,7 +6,7 @@
 
 同时用 Claude Code、Codex、Cursor、Gemini CLI、GitHub Copilot、OpenCode、Qoder、Windsurf、Trae、Roo、Kilo、Kiro、Cline、Continue、Goose、Amp……用着用着，你机器上的 `skills/` 目录大概率已经是一团重复拷贝、过期副本和互相打架的触发词。
 
-`skillkeeper` 是一个 Agent Skill（同时附带独立 CLI），装上之后你只需要在 Agent 里用自然语言提需求，它会帮你：
+`skillkeeper` 是一个 Agent Skill，装上之后你只需要在 Agent 里用自然语言提需求，它会帮你：
 
 - 盘点并分类所有 skill，生成一句话摘要；
 - 检测重复、同名冲突和高度相似的 skill；
@@ -35,7 +35,13 @@
 npx skills add faukwaa/skillkeeper -g -y
 ```
 
-或手动把本仓库的 `SKILL.md` 和 `scripts/` 复制到 `~/.agents/skills/skillkeeper/`（Windows 见下方“Windows 使用说明”）。
+或手动把本仓库的 `SKILL.md` 和 `scripts/` 复制到 `~/.agents/skills/skillkeeper/`。Windows 下用 PowerShell：
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.agents\skills\skillkeeper" | Out-Null
+Copy-Item SKILL.md "$HOME\.agents\skills\skillkeeper\" -Recurse
+Copy-Item scripts "$HOME\.agents\skills\skillkeeper\" -Recurse
+```
 
 安装后重启/新开一个 Agent 会话即可生效。
 
@@ -49,7 +55,7 @@ npx skills add faukwaa/skillkeeper -g -y
 | “帮我整理分类我的 skills，每个写一句中文摘要” | 扫描并写入分类、中文摘要、标签（保存到 overrides，不改上游 SKILL.md） |
 | “有没有重复或者相似、冲突的 skill？” | 列出同名冲突、相似对及原因，并给出健康检查结果 |
 | “我想装这个 skill：`vercel-labs/agent-skills`” | **先自动预检**，可装才安装；重复/冲突会列出匹配项让你决定 |
-| “把各个工具目录里的 skill 统一一下” | 先展示 `dry-run` 计划，确认后并入 `~/.agents/skills` 并回链 |
+| “把各个工具目录里的 skill 统一一下” | 先展示预览计划，确认后并入 `~/.agents/skills` 并回链 |
 | “禁用 xxx skill” / “恢复 xxx skill” | 可逆禁用或恢复，并同步处理各 agent 目录里的软链 |
 | “删除 xxx skill” / “清空禁用区” | 说明影响并等你确认后再备份删除 |
 | “给 skill 加上新 skill 自动巡检” | 把 SessionStart hook 写入检测到的 Agent 配置 |
@@ -74,135 +80,26 @@ Agent 会先说明会影响哪些软链/副本，然后让你选择：
 
 未经你明确确认，Agent 不会执行删除。
 
-## 手动使用 CLI（可选）
+### 5. 自动巡检 Hook
 
-适合想在终端里直接操作、写脚本或接入 CI 的场景。
+在 Agent 里说“给 skill 加上新 skill 自动巡检”，它会把 `SessionStart` hook 写入存在的 `~/.claude/settings.json`、`~/.qoder-cn/settings.json`（原文件先备份）。会话启动时若 `~/.agents/skills` 出现了上次扫描后新增的 skill，会自动重扫、比对并注入一条简洁提示，否则静默。
 
-克隆仓库后直接运行：
-
-```bash
-git clone https://github.com/faukwaa/skillkeeper.git
-cd skillkeeper
-python3 scripts/skillkeeper.py scan
-```
-
-已作为 skill 安装的话，脚本在 `~/.agents/skills/skillkeeper/scripts/skillkeeper.py`：
-
-```bash
-SM="python3 $HOME/.agents/skills/skillkeeper/scripts/skillkeeper.py"
-
-$SM agents                          # 78 个已知 agent，本机哪些目录存在
-$SM unify --dry-run                 # 预览收敛计划
-$SM unify                           # 并入 ~/.agents/skills 并回链
-$SM scan                            # 建目录，输出分类统计 / 冲突 / 未归类
-$SM list --category 前端设计        # 按分类浏览
-$SM stats
-$SM dupes                           # 同名冲突 + 相似对
-$SM doctor                          # 健康检查
-
-$SM check vercel-labs/agent-skills   # 也支持本地目录，或 --name X --desc Y
-$SM install vercel-labs/agent-skills # 预检 → 安装 → 刷新目录
-$SM classify my-skill --category 文档办公 --summary "一句话中文描述" --tags docx,office
-
-$SM disable my-skill                # 可逆禁用
-$SM restore my-skill
-$SM delete my-skill --yes           # 打包备份到 trash/ 后删除
-$SM disabled
-$SM purge --yes
-
-$SM hook-install                    # 给检测到的 settings.json 装 SessionStart hook
-```
-
-## Windows 使用说明
-
-需要先安装 Python 3.8+ 和 Node.js（仅 `npx skills add` 及相关安装命令需要 Node）。Windows 下用 `py -3`（Python Launcher）或 `python` 代替示例里的 `python3`。
-
-**安装**（PowerShell）：
-
-```powershell
-npx skills add faukwaa/skillkeeper -g -y
-```
-
-或手动复制：
-
-```powershell
-New-Item -ItemType Directory -Force "$HOME\.agents\skills\skillkeeper" | Out-Null
-Copy-Item SKILL.md "$HOME\.agents\skills\skillkeeper\" -Recurse
-Copy-Item scripts "$HOME\.agents\skills\skillkeeper\" -Recurse
-```
-
-**直接运行 CLI**（PowerShell）：
-
-```powershell
-git clone https://github.com/faukwaa/skillkeeper.git
-cd skillkeeper
-py -3 scripts\skillkeeper.py scan
-
-# 已作为 skill 安装时：
-$SM = "$HOME\.agents\skills\skillkeeper\scripts\skillkeeper.py"
-python "$SM" agents
-python "$SM" unify --dry-run
-python "$SM" scan
-python "$SM" list --category 前端设计
-python "$SM" check vercel-labs/agent-skills
-```
-
-CMD 下路径用 `%USERPROFILE%`：
-
-```bat
-python "%USERPROFILE%\.agents\skills\skillkeeper\scripts\skillkeeper.py" scan
-```
-
-数据目录在 `C:\Users\<用户名>\.agents\` 下：真源 `skills\`、数据 `skillkeeper\`、禁用区 `skills-disabled\`。
-
-**软链权限**：Windows 默认需要开启“开发者模式”或以管理员身份运行，才能创建符号链接。没有权限时 `unify` 会自动退化为复制；也可以显式使用 `unify --copy`，或在 `C:\Users\<用户名>\.agents\skillkeeper\config.json` 里设置：
-
-```json
-{
-  "copy_mode": true
-}
-```
-
-注意：复制模式下，`disable` / `delete` 无法像软链那样从其他 agent 目录摘除副本，需要手动清理对应副本。
-
-**Hook**：`hook-install` 生成的命令是 POSIX shell 语法（含 `2>/dev/null || true`），在 cmd / PowerShell 下可能无法执行。如果 Windows 上的工具不是用 Git Bash 等 POSIX shell 运行 hook，请手动写入 `settings.json`（JSON 中反斜杠需写成 `\\`）：
+如果所用工具支持 Claude 兼容的 `SessionStart` hook，也可以手动配置（Windows 上注意 JSON 反斜杠写成 `\\`，命令用 `python` 或 `py -3`）：
 
 ```json
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [ { "type": "command", "command": "py -3 \"C:\\Users\\<用户名>\\.agents\\skills\\skillkeeper\\scripts\\skillkeeper.py\" hook" } ] }
+      { "hooks": [ { "type": "command", "command": "python3 \"$HOME/.agents/skills/skillkeeper/scripts/skillkeeper.py\" hook 2>/dev/null || true" } ] }
     ]
   }
 }
 ```
 
-## CLI 命令速查
-
-| 命令 | 作用 |
-|---|---|
-| `agents` | 列出已知 agent 及本机存在的 skill 目录 |
-| `scan` | 重新扫描所有来源并重建目录，输出分类统计、失效软链、同名冲突和未归类项 |
-| `list [--category C] [--type user\|plugin\|project] [--search Q] [--json]` | 列出 skill（分类 / 来源 / 摘要） |
-| `show <ref>` | 查看单个 skill 的完整记录 |
-| `stats` | 按分类和来源统计数量、文件数与占用大小 |
-| `dupes [--threshold 0.3] [--limit N]` | 列出同名冲突与相似对及原因 |
-| `doctor` | 健康检查：未登记/过期条目、失效软链、同名冲突、高相似对、未收敛的实目录 |
-| `check <目录\|owner/repo\|git地址> \| --name X --desc Y` | 安装前预检，命中阻断项时退出码为 `2` |
-| `install <target> [--agent a,b] [--force]` | 预检 → 安装（仓库走 `npx skills add`，本地目录复制）→ 规范化软链 → 重扫 |
-| `classify <ref> [--category C] [--summary S] [--tags a,b] [--note N] [--alias a,b]` | 写入 overrides，修正分类、摘要、标签、备注和别名 |
-| `unify [--dry-run] [--copy]` | 把散落在各 agent 目录的实目录并入真源并回链 |
-| `disable <name>` / `restore <name>` / `disabled` | 可逆禁用 / 恢复 / 查看禁用列表 |
-| `delete <name> --yes` | 先打 tar.gz 备份到 `trash/`，再删除真源中的 skill 并摘除软链 |
-| `purge --yes` | 永久清空禁用区 |
-| `hook` / `hook-install [--file settings.json]` | SessionStart hook 入口 / 安装到检测到的 agent 配置 |
-
-> 提示：`check` 的阻断结论（重复 / 同名冲突 / 高度相似）会把退出码设为 `2`，可以直接接入脚本或 CI 使用。
-
 ## 核心模型
 
 - **真源（canonical store）**：`~/.agents/skills/`，存放真正的 skill 目录。其他 agent 目录中的 skill 期望是指向这里的软链；不支持软链时回退为复制。
-- **Agent 目录**：`scripts/agents.json` 记录了 78 个 agent 的全局和项目级 skill 目录（例如 Claude Code `~/.claude/skills`、Codex `~/.agents/skills` 和旧的 `~/.codex/skills`、Cursor `~/.cursor/skills`、Gemini `~/.gemini/skills`、Qoder CN `~/.qoder-cn/skills` 等）。运行 `$SM agents` 查看本机检测结果。
+- **Agent 目录**：`scripts/agents.json` 记录了 78 个 agent 的全局和项目级 skill 目录（例如 Claude Code `~/.claude/skills`、Codex `~/.agents/skills` 和旧的 `~/.codex/skills`、Cursor `~/.cursor/skills`、Gemini `~/.gemini/skills`、Qoder CN `~/.qoder-cn/skills` 等）。
 - **数据目录**：`~/.agents/skillkeeper/`。
 - **禁用区**：`~/.agents/skills-disabled/`。
 
@@ -215,7 +112,7 @@ python "%USERPROFILE%\.agents\skills\skillkeeper\scripts\skillkeeper.py" scan
 - 名称词 Jaccard；
 - `SKILL.md` 哈希完全相同。
 
-阈值：≥ 0.55 高度相似，≥ 0.30 中度相似（`--threshold` 可调）。命中阻断项时退出码为 `2`，可接入脚本/CI。
+阈值：≥ 0.55 高度相似，≥ 0.30 中度相似。
 
 ## 支持的 agent
 
@@ -232,9 +129,11 @@ python "%USERPROFILE%\.agents\skills\skillkeeper\scripts\skillkeeper.py" scan
 }
 ```
 
-- `copy_mode`：不用软链改复制（不支持软链的系统）；注意复制模式下 agent 目录里的副本不会被当作链接追踪/摘除。
+- `copy_mode`：不用软链改复制（不支持软链的系统）。Windows 默认需要开启“开发者模式”或以管理员身份运行才能创建软链，没有权限时会自动回退为复制，也可以提前把 `copy_mode` 设为 `true`。注意复制模式下，禁用/删除无法从其他 agent 目录摘除副本，需要手动清理。
 - `plugin_globs`：纳入目录的插件/市场 skill 通配路径，`{home}`/`{config}` 会被展开。
 - 环境变量 `SKILLMGR_HOME` 可覆盖 home 目录（测试用）。
+
+Windows 的数据位于 `C:\Users\<用户名>\.agents\`（真源 `skills\`、数据 `skillkeeper\`、禁用区 `skills-disabled\`）。
 
 数据在 `~/.agents/skillkeeper/`：
 
@@ -244,30 +143,14 @@ python "%USERPROFILE%\.agents\skills\skillkeeper\scripts\skillkeeper.py" scan
 | `overrides.json` | 分类 / 摘要 / 标签 / 备注 / 别名修正 |
 | `state.json` | hook 巡检状态 |
 | `config.json` | 可选配置 |
-| `trash/` | `delete` 生成的 tar.gz 备份及清单 |
-| `backup/` | `unify` 去重时的副本备份 |
-
-## Hook（自动巡检）
-
-`$SM hook-install`（或直接在 Agent 里让它安装巡检 hook）会向存在的 `~/.claude/settings.json`、`~/.qoder-cn/settings.json` 追加一个 `SessionStart` hook（原文件先备份）。会话启动时若 `~/.agents/skills` 出现了上次扫描后新增的 skill，会自动重扫、比对并注入一条简洁提示，否则静默。
-
-手动配置（任何支持 Claude 兼容 `SessionStart` hook 的工具）：
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      { "hooks": [ { "type": "command", "command": "python3 \"$HOME/.agents/skills/skillkeeper/scripts/skillkeeper.py\" hook 2>/dev/null || true" } ] }
-    ]
-  }
-}
-```
+| `trash/` | 删除操作生成的 tar.gz 备份及清单 |
+| `backup/` | 统一目录去重时的副本备份 |
 
 ## 局限
 
-- 分类是规则匹配（快、离线、确定），可用 `classify` 或扩展 `CATEGORY_RULES` 定制。
+- 分类是规则匹配（快、离线、确定），可用 overrides 或扩展 `CATEGORY_RULES` 定制。
 - 相似度是词面级（名称、描述、哈希），能抓触发词重叠和近似重复，抓不到换了说法的语义等价。
-- `unify` 不会静默覆盖不同内容：冲突只报告、不动原目录。
+- 统一目录时不会静默覆盖不同内容：冲突只报告、不动原目录。
 - 除 Qoder CN 外其他插件市场默认不扫，需要时加 `plugin_globs`。
 
 ## 开发

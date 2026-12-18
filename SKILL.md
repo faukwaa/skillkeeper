@@ -7,12 +7,12 @@ description: 多 AI 工具 skill 资产管家：盘点、分类、中文摘要�
 
 Cross-agent skill governance: one catalog, one canonical store, similarity/conflict detection, safe cleanup.
 
-`SM="python3 $HOME/.agents/skills/skillkeeper/scripts/skillkeeper.py"` — if running from the source repo, use `python3 scripts/skillkeeper.py`.
+`sm() { python3 "$HOME/.agents/skills/skillkeeper/scripts/skillkeeper.py" "$@"; }` — if running from the source repo, use `python3 scripts/skillkeeper.py`. (`sm agents` etc. below; a shell function avoids zsh's no-word-splitting issue with `SM="python3 ..."`.)
 
 ## Core model
 
 - **Canonical store**: `~/.agents/skills/` (real skill dirs). Other agents' dirs are expected to be symlinks pointing here (fallback: copies when symlink is not allowed).
-- **Agent dirs**: `scripts/agents.json` maps 78 agents → global + project skill dirs (Claude Code `~/.claude/skills`, Codex `~/.agents/skills` + legacy `~/.codex/skills`, Cursor `~/.cursor/skills`, Gemini `~/.gemini/skills`, Qoder CN `~/.qoder-cn/skills`, ...). Run `$SM agents` to see which are detected.
+- **Agent dirs**: `scripts/agents.json` maps 78 agents → global + project skill dirs (Claude Code `~/.claude/skills`, Codex `~/.agents/skills` + legacy `~/.codex/skills`, Cursor `~/.cursor/skills`, Gemini `~/.gemini/skills`, Qoder CN `~/.qoder-cn/skills`, ...). Run `sm agents` to see which are detected.
 - **Data**: `~/.agents/skillkeeper/` — `catalog.json` (generated), `overrides.json` (category/summary/tags/note/aliases per skill id), `state.json`, `trash/`; disabled skills live in `~/.agents/skills-disabled/`.
 - Never rewrite upstream `SKILL.md` frontmatter to fix metadata — write to `overrides.json` via `classify`.
 
@@ -38,34 +38,34 @@ Cross-agent skill governance: one catalog, one canonical store, similarity/confl
 
 ## Workflow: installing a new skill (mandatory pre-check)
 
-1. Run `$SM check <target>` (local dir, `owner/repo`, git URL) or `$SM check --name ... --desc ...`.
+1. Run `sm check <target>` (local dir, `owner/repo`, git URL) or `sm check --name ... --desc ...`.
 2. Read the verdict:
    - `可装` → proceed.
    - `中度相似(注意)` → show matches, proceed unless user objects.
    - `重复(不建议装)` / `同名冲突(慎装)` / `高度相似(慎装)` → do NOT install silently. Show top matches (id, score, reasons) and ask the user to choose: reuse existing / rename / skip / force.
-3. Install with `$SM install <target> [--force]` (or `npx skills add <target> -g -y`), then `$SM scan` and tell the user the new skill's suggested category and how to tweak it with `classify`.
-4. If the user installed a skill themselves outside this workflow, `hook` (next session) or `scan` will pick it up; run `$SM dupes` / `$SM doctor` to surface conflicts.
+3. Install with `sm install <target> [--force]` (or `npx skills add <target> -g -y`), then `sm scan` and tell the user the new skill's suggested category and how to tweak it with `classify`.
+4. If the user installed a skill themselves outside this workflow, `hook` (next session) or `scan` will pick it up; run `sm dupes` / `sm doctor` to surface conflicts.
 
 ## Workflow: inventory / classify / describe
 
-1. `$SM scan` → shows counts, uncategorized list, broken links, same-name conflicts.
-2. `$SM list --category <C>` or `--search <kw>` to inspect; summaries come from the frontmatter description's first sentence.
-3. Fix/curate metadata: `$SM classify <id> --category <C> --summary "<one-line>" --tags a,b`. Keep the user's own taxonomy consistent; reuse existing category names from `scan` output.
+1. `sm scan` → shows counts, uncategorized list, broken links, same-name conflicts.
+2. `sm list --category <C>` or `--search <kw>` to inspect; summaries come from the frontmatter description's first sentence.
+3. Fix/curate metadata: `sm classify <id> --category <C> --summary "<one-line>" --tags a,b`. Keep the user's own taxonomy consistent; reuse existing category names from `scan` output.
 4. For uncategorized items (`其他`), either `classify` them individually or extend `CATEGORY_RULES` in `scripts/skillkeeper.py` and rescan.
 
 ## Workflow: cleanup (must let the user choose the mode)
 
-1. Gather candidates: `$SM dupes`, `$SM doctor`, `$SM list` (e.g. near-duplicate families, broken links, unused external copies).
+1. Gather candidates: `sm dupes`, `sm doctor`, `sm list` (e.g. near-duplicate families, broken links, unused external copies).
 2. Explain the impact (which links/copies will be detached) and ask the user: **disable (reversible, recommended)** or **delete (backed up to tar.gz)**. Never delete without explicit confirmation.
 3. Apply:
-   - Disable: `$SM disable <name>` → reversible with `$SM restore <name>`; list with `$SM disabled`; permanently remove with `$SM purge --yes` after confirmation.
-   - Delete: `$SM delete <name> --yes` → tar.gz in `~/.agents/skillkeeper/trash/`.
-4. Re-run `$SM scan` and report counts.
+   - Disable: `sm disable <name>` → reversible with `sm restore <name>`; list with `sm disabled`; permanently remove with `sm purge --yes` after confirmation.
+   - Delete: `sm delete <name> --yes` → tar.gz in `~/.agents/skillkeeper/trash/`.
+4. Re-run `sm scan` and report counts.
 
 ## Workflow: unify directories across agents
 
-- `$SM unify --dry-run` first; explain promotions (unique real dirs → canonical), dedupes (identical copies → backup), and CONFLICTs (differing copies, left untouched for manual decision).
-- `$SM unify` applies; on systems where symlinks are unavailable use `--copy` (or set `copy_mode: true` in `config.json`).
+- `sm unify --dry-run` first; explain promotions (unique real dirs → canonical), dedupes (identical copies → backup), and CONFLICTs (differing copies, left untouched for manual decision).
+- `sm unify` applies; on systems where symlinks are unavailable use `--copy` (or set `copy_mode: true` in `config.json`).
 
 ## Config (`~/.agents/skillkeeper/config.json`, optional)
 
