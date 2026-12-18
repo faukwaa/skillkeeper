@@ -44,6 +44,10 @@ class Base(unittest.TestCase):
 
 
 class TestAgents(Base):
+    def test_version_flag(self):
+        r = self.run_cli("--version")
+        self.assertIn("skillkeeper 1.0.0", r.stdout)
+
     def test_agents_registry_has_major_tools(self):
         r = self.run_cli("agents")
         for aid in ("claude-code", "codex", "cursor", "gemini-cli", "github-copilot",
@@ -112,7 +116,12 @@ class TestCheckInstall(Base):
 
     def test_check_same_name_conflict(self):
         r = self.run_cli("check", "--name", "office-editor", "--desc", "Completely unrelated blockchain wallet skill for crypto tokens.", expect=2)
-        self.assertIn("同名", r.stdout)
+        self.assertIn("同名冲突", r.stdout)
+
+    def test_check_same_name_similar_content_is_duplicate(self):
+        cand = write_skill(self.home / "cand", "office-editor", "Edit existing docx xlsx pptx files in place keeping formatting.")
+        r = self.run_cli("check", str(cand), expect=2)
+        self.assertIn("重复", r.stdout)
 
     def test_check_unrelated_is_ok(self):
         r = self.run_cli("check", "--name", "quantum-chemistry-lab", "--desc", "Compute molecular orbitals and vibrational spectra.", expect=0)

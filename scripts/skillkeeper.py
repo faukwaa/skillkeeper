@@ -21,6 +21,8 @@ import tempfile
 import time
 from pathlib import Path
 
+VERSION = "1.0.0"
+
 HOME_DIR = Path(os.environ.get("SKILLMGR_HOME") or Path.home()).expanduser()
 AGENTS_DIR = HOME_DIR / ".agents"
 CANONICAL = AGENTS_DIR / "skills"
@@ -313,15 +315,17 @@ def score_pair(cand, ent, cand_toks, cand_ntoks):
     desc_d = dice(cand_toks, ent.get("_toks", set()))
     name_j = jaccard(cand_ntoks, ent.get("_ntoks", set()))
     same_name = cand["name"].lower() == ent["name"].lower()
+    same_content = bool(cand.get("hash") and cand.get("hash") == ent.get("hash"))
     score = max(desc_d, 0.6 * name_j + 0.4 * desc_d)
     if cand.get("category") and ent.get("category") == cand.get("category") and score >= 0.15:
         score = min(1.0, score + 0.08)
     if same_name:
-        score = max(score, 1.0 if (cand.get("hash") and cand.get("hash") == ent.get("hash")) else 0.9)
+        # 同名时按内容/描述判断是否重复，仅重名但功能不同应落到“同名冲突”
+        score = 1.0 if same_content else desc_d
     reasons = []
     if same_name:
         reasons.append("同名")
-    if cand.get("hash") and cand.get("hash") == ent.get("hash"):
+    if same_content:
         reasons.append("内容相同")
     shared_name = sorted(cand_ntoks & ent.get("_ntoks", set()))
     if shared_name:
@@ -1161,6 +1165,7 @@ def cmd_hook_install(args):
 
 def main():
     ap = argparse.ArgumentParser(prog="skillkeeper", description="skillkeeper: multi-agent skill inventory/classification/dedupe/cleanup/pre-install check")
+    ap.add_argument("--version", action="version", version=f"skillkeeper {VERSION}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("agents", help="list known agents and their skill directories").set_defaults(func=cmd_agents)
