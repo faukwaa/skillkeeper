@@ -1,5 +1,7 @@
 # skillkeeper
 
+English | [简体中文](README.zh-CN.md)
+
 One catalog, one source of truth, safe cleanup — for the skills installed across **all** your AI coding agents.
 
 If you use Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode, Qoder, Windsurf, Trae, Roo, Kilo, Kiro, Cline, Continue, Goose, Amp, and a dozen more, your `skills/` directories are probably a mess of duplicates, stale copies, and overlapping triggers. `skillkeeper` is an Agent Skill (plus a standalone CLI) that inventories every skill, classifies and describes them, detects duplicates/conflicts, checks a candidate skill before you install it, and cleans up safely.
