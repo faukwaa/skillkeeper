@@ -1,0 +1,482 @@
+{
+ "version": "1.0.0",
+ "source": "skills CLI v1.11.0 AGENT_SPECS (MIT)",
+ "agents": [
+  {
+   "id": "adal",
+   "name": "AdaL",
+   "project": ".adal/skills",
+   "global": "{home}/.adal/skills"
+  },
+  {
+   "id": "aider-desk",
+   "name": "AiderDesk",
+   "project": ".aider-desk/skills",
+   "global": "{home}/.aider-desk/skills"
+  },
+  {
+   "id": "amp",
+   "name": "Amp",
+   "project": ".agents/skills",
+   "global": "{config}/agents/skills"
+  },
+  {
+   "id": "antigravity",
+   "name": "Antigravity",
+   "project": ".agents/skills",
+   "global": "{home}/.gemini/config/skills",
+   "globalReadsCanonical": false
+  },
+  {
+   "id": "antigravity-cli",
+   "name": "Antigravity CLI",
+   "project": ".agents/skills",
+   "global": "{home}/.gemini/config/skills",
+   "globalReadsCanonical": false
+  },
+  {
+   "id": "astrbot",
+   "name": "AstrBot",
+   "project": "data/skills",
+   "global": "{home}/.astrbot/data/skills"
+  },
+  {
+   "id": "augment",
+   "name": "Augment",
+   "project": ".augment/skills",
+   "global": "{home}/.augment/skills"
+  },
+  {
+   "id": "autohand-code",
+   "name": "Autohand Code CLI",
+   "project": ".autohand/skills",
+   "global": "{home}/.autohand/skills"
+  },
+  {
+   "id": "bob",
+   "name": "IBM Bob",
+   "project": ".bob/skills",
+   "global": "{home}/.bob/skills"
+  },
+  {
+   "id": "claude-code",
+   "name": "Claude Code",
+   "project": ".claude/skills",
+   "global": "{home}/.claude/skills"
+  },
+  {
+   "id": "cline",
+   "name": "Cline",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "codearts-agent",
+   "name": "CodeArts Agent",
+   "project": ".codeartsdoer/skills",
+   "global": "{home}/.codeartsdoer/skills"
+  },
+  {
+   "id": "codebuddy",
+   "name": "CodeBuddy",
+   "project": ".codebuddy/skills",
+   "global": "{home}/.codebuddy/skills"
+  },
+  {
+   "id": "codemaker",
+   "name": "Codemaker",
+   "project": ".codemaker/skills",
+   "global": "{home}/.codemaker/skills"
+  },
+  {
+   "id": "codestudio",
+   "name": "Code Studio",
+   "project": ".codestudio/skills",
+   "global": "{home}/.codestudio/skills"
+  },
+  {
+   "id": "codex",
+   "name": "Codex",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills",
+   "legacyGlobal": [
+    "{home}/.codex/skills"
+   ]
+  },
+  {
+   "id": "command-code",
+   "name": "Command Code",
+   "project": ".commandcode/skills",
+   "global": "{home}/.commandcode/skills"
+  },
+  {
+   "id": "continue",
+   "name": "Continue",
+   "project": ".continue/skills",
+   "global": "{home}/.continue/skills"
+  },
+  {
+   "id": "cortex",
+   "name": "Cortex Code",
+   "project": ".cortex/skills",
+   "global": "{home}/.snowflake/cortex/skills"
+  },
+  {
+   "id": "crush",
+   "name": "Crush",
+   "project": ".crush/skills",
+   "global": "{home}/.config/crush/skills"
+  },
+  {
+   "id": "cursor",
+   "name": "Cursor",
+   "project": ".agents/skills",
+   "global": "{home}/.cursor/skills"
+  },
+  {
+   "id": "deepagents",
+   "name": "Deep Agents",
+   "project": ".agents/skills",
+   "global": "{home}/.deepagents/agent/skills"
+  },
+  {
+   "id": "devin",
+   "name": "Devin for Terminal",
+   "project": ".devin/skills",
+   "global": "{config}/devin/skills"
+  },
+  {
+   "id": "dexto",
+   "name": "Dexto",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "droid",
+   "name": "Droid",
+   "project": ".agents/skills",
+   "global": "{home}/.factory/skills"
+  },
+  {
+   "id": "eve",
+   "name": "Eve",
+   "project": "agent/skills",
+   "global": null
+  },
+  {
+   "id": "firebender",
+   "name": "Firebender",
+   "project": ".agents/skills",
+   "global": "{home}/.firebender/skills"
+  },
+  {
+   "id": "forgecode",
+   "name": "ForgeCode",
+   "project": ".forge/skills",
+   "global": "{home}/.forge/skills"
+  },
+  {
+   "id": "fx",
+   "name": "fx",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "gemini-cli",
+   "name": "Gemini CLI",
+   "project": ".agents/skills",
+   "global": "{home}/.gemini/skills"
+  },
+  {
+   "id": "github-copilot",
+   "name": "GitHub Copilot",
+   "project": ".agents/skills",
+   "global": "{home}/.copilot/skills"
+  },
+  {
+   "id": "goose",
+   "name": "Goose",
+   "project": ".agents/skills",
+   "global": "{config}/goose/skills"
+  },
+  {
+   "id": "grok",
+   "name": "Grok Build",
+   "project": ".grok/skills",
+   "global": "{home}/.grok/skills"
+  },
+  {
+   "id": "hermes-agent",
+   "name": "Hermes Agent",
+   "project": ".hermes/skills",
+   "global": "{home}/.hermes/skills"
+  },
+  {
+   "id": "iflow-cli",
+   "name": "iFlow CLI",
+   "project": ".iflow/skills",
+   "global": "{home}/.iflow/skills"
+  },
+  {
+   "id": "inference-sh",
+   "name": "inference.sh",
+   "project": ".inferencesh/skills",
+   "global": "{home}/.inferencesh/skills"
+  },
+  {
+   "id": "jazz",
+   "name": "Jazz",
+   "project": ".jazz/skills",
+   "global": "{home}/.jazz/skills"
+  },
+  {
+   "id": "junie",
+   "name": "Junie",
+   "project": ".junie/skills",
+   "global": "{home}/.junie/skills"
+  },
+  {
+   "id": "kilo",
+   "name": "Kilo Code",
+   "project": ".agents/skills",
+   "global": "{home}/.kilo/skills"
+  },
+  {
+   "id": "kimchi",
+   "name": "Kimchi",
+   "project": ".kimchi/skills",
+   "global": "{home}/.config/kimchi/harness/skills"
+  },
+  {
+   "id": "kimi-code-cli",
+   "name": "Kimi Code CLI",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "kiro-cli",
+   "name": "Kiro CLI",
+   "project": ".kiro/skills",
+   "global": "{home}/.kiro/skills"
+  },
+  {
+   "id": "kode",
+   "name": "Kode",
+   "project": ".kode/skills",
+   "global": "{home}/.kode/skills"
+  },
+  {
+   "id": "lingma",
+   "name": "Lingma",
+   "project": ".lingma/skills",
+   "global": "{home}/.lingma/skills"
+  },
+  {
+   "id": "loaf",
+   "name": "Loaf",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "mcpjam",
+   "name": "MCPJam",
+   "project": ".mcpjam/skills",
+   "global": "{home}/.mcpjam/skills"
+  },
+  {
+   "id": "minimax-code",
+   "name": "MiniMax Code",
+   "project": ".minimax/skills",
+   "global": "{home}/.minimax/skills"
+  },
+  {
+   "id": "mistral-vibe",
+   "name": "Mistral Vibe",
+   "project": ".vibe/skills",
+   "global": "{home}/.vibe/skills"
+  },
+  {
+   "id": "moxby",
+   "name": "Moxby",
+   "project": ".moxby/skills",
+   "global": "{home}/.moxby/skills"
+  },
+  {
+   "id": "mux",
+   "name": "Mux",
+   "project": ".mux/skills",
+   "global": "{home}/.mux/skills"
+  },
+  {
+   "id": "neovate",
+   "name": "Neovate",
+   "project": ".neovate/skills",
+   "global": "{home}/.neovate/skills"
+  },
+  {
+   "id": "ona",
+   "name": "Ona",
+   "project": ".ona/skills",
+   "global": "{home}/.ona/skills"
+  },
+  {
+   "id": "openclaw",
+   "name": "OpenClaw",
+   "project": "skills",
+   "global": "{home}/.openclaw/skills"
+  },
+  {
+   "id": "opencode",
+   "name": "OpenCode",
+   "project": ".agents/skills",
+   "global": "{config}/opencode/skills"
+  },
+  {
+   "id": "openhands",
+   "name": "OpenHands",
+   "project": ".openhands/skills",
+   "global": "{home}/.openhands/skills"
+  },
+  {
+   "id": "pi",
+   "name": "Pi",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "pochi",
+   "name": "Pochi",
+   "project": ".pochi/skills",
+   "global": "{home}/.pochi/skills"
+  },
+  {
+   "id": "posit-assistant",
+   "name": "Posit Assistant",
+   "project": ".posit/assistant/skills",
+   "global": "{home}/.posit/assistant/skills"
+  },
+  {
+   "id": "promptscript",
+   "name": "PromptScript",
+   "project": ".agents/skills",
+   "global": null
+  },
+  {
+   "id": "qoder",
+   "name": "Qoder",
+   "project": ".qoder/skills",
+   "global": "{home}/.qoder/skills",
+   "legacyGlobal": [
+    "{home}/.qoder/skills"
+   ]
+  },
+  {
+   "id": "qoder-cn",
+   "name": "Qoder CN",
+   "project": ".qoder/skills",
+   "global": "{home}/.qoder-cn/skills"
+  },
+  {
+   "id": "qwen-code",
+   "name": "Qwen Code",
+   "project": ".qwen/skills",
+   "global": "{home}/.qwen/skills"
+  },
+  {
+   "id": "reasonix",
+   "name": "Reasonix",
+   "project": ".reasonix/skills",
+   "global": "{home}/.reasonix/skills"
+  },
+  {
+   "id": "replit",
+   "name": "Replit",
+   "project": ".agents/skills",
+   "global": "{config}/agents/skills"
+  },
+  {
+   "id": "roo",
+   "name": "Roo Code",
+   "project": ".roo/skills",
+   "global": "{home}/.roo/skills"
+  },
+  {
+   "id": "rovodev",
+   "name": "Rovo Dev",
+   "project": ".rovodev/skills",
+   "global": "{home}/.rovodev/skills"
+  },
+  {
+   "id": "sarvam-code",
+   "name": "Sarvam Code",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "tabnine-cli",
+   "name": "Tabnine CLI",
+   "project": ".tabnine/agent/skills",
+   "global": "{home}/.tabnine/agent/skills"
+  },
+  {
+   "id": "terramind",
+   "name": "Terramind",
+   "project": ".terramind/skills",
+   "global": "{home}/.terramind/skills"
+  },
+  {
+   "id": "tinycloud",
+   "name": "Tinycloud",
+   "project": ".tinycloud/skills",
+   "global": "{home}/.tinycloud/skills"
+  },
+  {
+   "id": "trae",
+   "name": "Trae",
+   "project": ".trae/skills",
+   "global": "{home}/.trae/skills"
+  },
+  {
+   "id": "trae-cn",
+   "name": "Trae CN",
+   "project": ".trae/skills",
+   "global": "{home}/.trae-cn/skills"
+  },
+  {
+   "id": "warp",
+   "name": "Warp",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "windsurf",
+   "name": "Windsurf",
+   "project": ".windsurf/skills",
+   "global": "{home}/.codeium/windsurf/skills"
+  },
+  {
+   "id": "zcode",
+   "name": "ZCode",
+   "project": ".zcode/skills",
+   "global": "{home}/.zcode/skills"
+  },
+  {
+   "id": "zed",
+   "name": "Zed",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "zencoder",
+   "name": "Zencoder",
+   "project": ".agents/skills",
+   "global": "{home}/.agents/skills"
+  },
+  {
+   "id": "zenflow",
+   "name": "Zenflow",
+   "project": ".zencoder/skills",
+   "global": "{home}/.zencoder/skills"
+  }
+ ]
+}

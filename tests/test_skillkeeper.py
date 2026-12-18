@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Black-box tests for skillkeeper.py using an isolated fake HOME (SKILLMGR_HOME)."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "skillkeeper.py"
+
+
+def write_skill(base, name, description, extra=None):
+    d = Path(base) / name
+    d.mkdir(parents=True, exist_ok=True)
+    md = f"---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n\nBody for {name}.\n"
+    (d / "SKILL.md").write_text(md, encoding="utf-8")
+    for rel, content in (extra or {}).items():
+        fp = d / rel
+        fp.parent.mkdir(parents=True, exist_ok=True)
+        fp.write_text(content, encoding="utf-8")
+    return d
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.env = dict(os.environ, SKILLMGR_HOME=str(self.home))
+        self.canonical = self.home / ".agents/skills"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, *args, expect=0, stdin=None):
+        r = subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            env=self.env, input=stdin, capture_output=True, text=True, timeout=60,
+        )
+        if expect is not None:
+            self.assertEqual(r.returncode, expect, f"cmd={args}\nSTDOUT:{r.stdout}\nSTDERR:{r.stderr}")
+        return r
+
+
+class TestAgents(Base):
+    def test_agents_registry_has_major_tools(self):
+        r = self.run_cli("agents")
+        for aid in ("claude-code", "codex", "cursor", "gemini-cli", "github-copilot",
+                    "opencode", "qoder-cn", "windsurf", "trae", "roo", "kilo", "kiro-cli"):
+            self.assertIn(aid, r.stdout)
+        self.assertGreaterEqual(len((json.loads((SCRIPT.parent / "agents.json").read_text()))["agents"]), 70)
+
+
+class TestScanClassify(Base):
+    def test_scan_and_classify_override(self):
+        write_skill(self.canonical, "office-editor", "Edit existing docx xlsx pptx documents in place.")
+        write_skill(self.canonical, "vue-best-practices", "Vue 3 Composition API best practices for components.")
+        write_skill(self.canonical, "mystery-tool", "Does something unspecified.")
+        r = self.run_cli("scan")
+        self.assertIn("3", r.stdout)
+        cat = json.loads((self.home / ".agents/skillkeeper/catalog.json").read_text())
+        self.assertEqual(cat["skills"]["office-editor"]["category"], "文档办公")
+        self.assertEqual(cat["skills"]["vue-best-practices"]["category"], "前端工程")
+        self.assertEqual(cat["skills"]["mystery-tool"]["category"], "其他")
+        # override
+        self.run_cli("classify", "mystery-tool", "--category", "工程流程", "--summary", "自定义摘要", "--tags", "a,b")
+        cat = json.loads((self.home / ".agents/skillkeeper/catalog.json").read_text())
+        self.assertEqual(cat["skills"]["mystery-tool"]["category"], "工程流程")
+        self.assertEqual(cat["skills"]["mystery-tool"]["summary"], "自定义摘要")
+        self.run_cli("scan")
+        cat = json.loads((self.home / ".agents/skillkeeper/catalog.json").read_text())
+        self.assertEqual(cat["skills"]["mystery-tool"]["category"], "工程流程")
+
+
+class TestUnify(Base):
+    def test_unify_promotes_unique_dedupes_identical_keeps_conflict(self):
+        write_skill(self.canonical, "shared-skill", "Same content everywhere.")
+        claude = self.home / ".claude/skills"
+        write_skill(claude, "shared-skill", "Same content everywhere.")  # identical copy
+        write_skill(claude, "claude-only", "Only installed for Claude Code.")
+        cursor = self.home / ".cursor/skills"
+        write_skill(cursor, "conflict-skill", "Cursor version text A.")
+        write_skill(self.canonical, "conflict-skill", "Canonical version text B different.")
+        r = self.run_cli("unify")
+        self.assertIn("promoted", r.stdout)
+        self.assertIn("deduped", r.stdout)
+        self.assertIn("CONFLICT", r.stdout)
+        self.assertTrue((self.canonical / "claude-only/SKILL.md").is_file())
+        self.assertTrue((claude / "claude-only").exists())
+        self.assertTrue((claude / "claude-only").is_symlink() or (claude / "claude-only").is_dir())
+        # identical copy became link (or at least no longer a real duplicate)
+        self.assertTrue((claude / "shared-skill").is_symlink() or (claude / "shared-skill").is_dir())
+        # conflicting cursor copy left untouched
+        self.assertTrue((cursor / "conflict-skill/SKILL.md").is_file())
+        r2 = self.run_cli("unify")
+        self.assertIn("CONFLICT", r2.stdout)
+
+
+class TestCheckInstall(Base):
+    def setUp(self):
+        super().setUp()
+        write_skill(self.canonical, "design-taste-frontend", "Build landing pages and frontend components with strong aesthetic taste and anti-slop visual direction.")
+        write_skill(self.canonical, "design-taste-frontend-v1", "Build landing pages and frontend interfaces with design taste for components.")
+        write_skill(self.canonical, "office-editor", "Edit existing docx xlsx pptx files in place keeping formatting.")
+        self.run_cli("scan")
+
+    def test_check_similar_local_dir(self):
+        cand = write_skill(self.home / "cand", "design-taste-frontend-v2", "Build landing pages and frontend components with strong design taste and visual direction.")
+        r = self.run_cli("check", str(cand), expect=2)
+        self.assertIn("相似", r.stdout)
+
+    def test_check_same_name_conflict(self):
+        r = self.run_cli("check", "--name", "office-editor", "--desc", "Completely unrelated blockchain wallet skill for crypto tokens.", expect=2)
+        self.assertIn("同名", r.stdout)
+
+    def test_check_unrelated_is_ok(self):
+        r = self.run_cli("check", "--name", "quantum-chemistry-lab", "--desc", "Compute molecular orbitals and vibrational spectra.", expect=0)
+        self.assertIn("可装", r.stdout)
+
+    def test_install_local_dir_and_force_duplicate(self):
+        cand = write_skill(self.home / "cand", "new-unique-tool", "Quantum chemistry molecular orbital computation helper.")
+        self.run_cli("install", str(cand))
+        self.assertTrue((self.canonical / "new-unique-tool/SKILL.md").is_file())
+        self.run_cli("install", str(cand), expect=2)  # now duplicate -> blocked
+        self.run_cli("install", str(cand), "--force")
+
+
+class TestCleanup(Base):
+    def setUp(self):
+        super().setUp()
+        write_skill(self.canonical, "alpha-skill", "Alpha skill description text.")
+        self.run_cli("scan")
+        self.run_cli("unify")  # create links in detected agent dirs that exist (none yet)
+        # create a link the way an agent dir would have
+        self.claude = self.home / ".claude/skills"
+        self.claude.mkdir(parents=True, exist_ok=True)
+        target = os.path.relpath(self.canonical / "alpha-skill", self.claude)
+        try:
+            os.symlink(target, self.claude / "alpha-skill", target_is_directory=True)
+        except OSError:
+            pass
+
+    def test_disable_restore(self):
+        r = self.run_cli("disable", "alpha-skill")
+        self.assertTrue((self.home / ".agents/skills-disabled/alpha-skill/SKILL.md").is_file())
+        self.assertFalse((self.canonical / "alpha-skill").exists())
+        self.assertFalse((self.claude / "alpha-skill").is_symlink())
+        r = self.run_cli("disabled")
+        self.assertIn("alpha-skill", r.stdout)
+        self.run_cli("restore", "alpha-skill")
+        self.assertTrue((self.canonical / "alpha-skill/SKILL.md").is_file())
+        if (self.claude / "alpha-skill").exists():
+            self.assertTrue((self.claude / "alpha-skill").is_symlink() or (self.claude / "alpha-skill").is_dir())
+
+    def test_delete_requires_yes_and_backs_up(self):
+        self.run_cli("delete", "alpha-skill", expect=None)  # should exit non-zero without --yes
+        self.assertTrue((self.canonical / "alpha-skill").is_dir())
+        self.run_cli("delete", "alpha-skill", "--yes")
+        self.assertFalse((self.canonical / "alpha-skill").exists())
+        backups = list((self.home / ".agents/skillkeeper/trash").glob("*-alpha-skill.tar.gz"))
+        self.assertEqual(len(backups), 1)
+
+    def test_purge_disabled(self):
+        self.run_cli("disable", "alpha-skill")
+        self.run_cli("purge", expect=None)
+        self.assertTrue((self.home / ".agents/skills-disabled/alpha-skill").is_dir())
+        self.run_cli("purge", "--yes")
+        self.assertFalse((self.home / ".agents/skills-disabled/alpha-skill").exists())
+
+
+class TestHookDoctor(Base):
+    def test_hook_alerts_once_on_new_skill(self):
+        write_skill(self.canonical, "existing-skill", "Existing skill about data pipelines.")
+        self.run_cli("scan")
+        r = self.run_cli("hook", stdin="{}")
+        self.assertEqual(r.stdout.strip(), "")
+        write_skill(self.canonical, "existing-skill-2", "Another skill about data pipelines and ETL.")
+        r = self.run_cli("hook", stdin="{}")
+        data = json.loads(r.stdout)
+        msg = data["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("existing-skill-2", msg)
+        r2 = self.run_cli("hook", stdin="{}")
+        self.assertEqual(r2.stdout.strip(), "")
+
+    def test_doctor_clean_and_detects_dup(self):
+        write_skill(self.canonical, "one", "第一类文档处理 skill。")
+        self.run_cli("scan")
+        r = self.run_cli("doctor")
+        self.assertIn("OK", r.stdout)
+        claude = self.home / ".claude/skills"
+        write_skill(claude, "shadow-plugin", "Claude 独有的设计 skill。")
+        r = self.run_cli("doctor")
+        self.assertIn("unified", r.stdout)
+
+    def test_hook_install(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo {}"}]}]}}))
+        self.run_cli("hook-install")
+        s = json.loads(settings.read_text())
+        arr = s["hooks"]["SessionStart"]
+        self.assertEqual(len(arr), 2)
+        self.assertIn("skillkeeper", arr[1]["hooks"][0]["command"])
+        self.run_cli("hook-install")
+        self.assertEqual(len(json.loads(settings.read_text())["hooks"]["SessionStart"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
