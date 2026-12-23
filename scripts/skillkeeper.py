@@ -63,6 +63,7 @@ def ensure_dirs():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     TRASH.mkdir(parents=True, exist_ok=True)
     DISABLED.mkdir(parents=True, exist_ok=True)
+    CANONICAL.mkdir(parents=True, exist_ok=True)
 
 
 def load_json(p, default):
@@ -733,6 +734,66 @@ def make_link(name, link_path, copy_mode=False):
     return "copied"
 
 
+def _dirs_identical(a, b):
+    a, b = Path(a), Path(b)
+    fa = sorted(p.relative_to(a).as_posix() for p in a.rglob("*") if p.is_file() or p.is_symlink())
+    fb = sorted(p.relative_to(b).as_posix() for p in b.rglob("*") if p.is_file() or p.is_symlink())
+    if fa != fb:
+        return False
+    for rel in fa:
+        pa, pb = a / rel, b / rel
+        if pa.is_symlink() or pb.is_symlink():
+            if not (pa.is_symlink() and pb.is_symlink()) or os.readlink(pa) != os.readlink(pb):
+                return False
+        elif pa.read_bytes() != pb.read_bytes():
+            return False
+    return True
+
+
+def _link_back_ok(name, link_path, copy_mode):
+    link_path = Path(link_path)
+    if copy_mode:
+        return link_path.is_dir() and not link_path.is_symlink() and (link_path / "SKILL.md").is_file()
+    if not link_path.is_symlink():
+        return False
+    try:
+        return link_path.exists() and link_path.resolve() == (CANONICAL / name).resolve()
+    except OSError:
+        return False
+
+
+def _remove_partial(path):
+    p = Path(path)
+    try:
+        if p.is_symlink() or p.is_file():
+            p.unlink()
+        elif p.is_dir():
+            shutil.rmtree(p)
+    except OSError:
+        return False
+    return True
+
+
+def _move_and_link(p, dest, name, copy_mode):
+    """Move p -> dest, then recreate p as a link back. Rolls back if the link fails verification."""
+    p, dest = Path(p), Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(p), str(dest))
+    try:
+        res = make_link(name, p, copy_mode)
+        if not _link_back_ok(name, p, copy_mode):
+            raise RuntimeError(f"link verification failed ({res})")
+        return res
+    except Exception:
+        _remove_partial(p)
+        if (dest.exists() or dest.is_symlink()) and not p.exists() and not p.is_symlink():
+            try:
+                shutil.move(str(dest), str(p))
+            except Exception:
+                pass
+        raise
+
+
 def normalize_links(verbose=True, copy_mode=None, dry_run=False):
     """Consolidate real skill dirs from every known agent dir into canonical, then link back."""
     cfg = load_config()
@@ -765,20 +826,22 @@ def normalize_links(verbose=True, copy_mode=None, dry_run=False):
             canon = CANONICAL / p.name
             if not canon.exists() and not canon.is_symlink():
                 if not dry_run:
-                    shutil.move(str(p), str(canon))
-                    res = make_link(p.name, p, copy_mode)
-                    actions.append(f"promoted {p} -> {canon} ({res} {p})")
+                    try:
+                        res = _move_and_link(p, canon, p.name, copy_mode)
+                        actions.append(f"promoted {p} -> {canon} ({res} {p})")
+                    except Exception as e:
+                        actions.append(f"ERROR promote {p} -> {canon}: {e} (rolled back, left in place)")
                 else:
                     actions.append(f"[dry-run] would promote {p} -> {canon} and link back")
             else:
-                a, b = canon / "SKILL.md", p / "SKILL.md"
-                if a.is_file() and b.is_file() and a.read_bytes() == b.read_bytes():
+                if _dirs_identical(canon, p):
                     bk = DATA_DIR / "backup" / f"unify-{info['path'].parent.name}-{p.name}-{int(time.time())}"
                     if not dry_run:
-                        bk.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.move(str(p), str(bk))
-                        res = make_link(p.name, p, copy_mode)
-                        actions.append(f"deduped {p} (identical copy -> backup {bk}), {res}")
+                        try:
+                            res = _move_and_link(p, bk, p.name, copy_mode)
+                            actions.append(f"deduped {p} (identical copy -> backup {bk}), {res}")
+                        except Exception as e:
+                            actions.append(f"ERROR dedupe {p}: {e} (rolled back, left in place)")
                     else:
                         actions.append(f"[dry-run] would move identical duplicate {p} to backup and link back")
                 else:
@@ -1072,10 +1135,14 @@ def cmd_classify(args):
 
 
 def cmd_unify(args):
-    normalize_links(verbose=True, copy_mode=args.copy or None, dry_run=args.dry_run)
+    acts = normalize_links(verbose=True, copy_mode=args.copy or None, dry_run=args.dry_run)
     if not args.dry_run:
         cat = scan_catalog()
         print(f"catalog refreshed: {cat['count']} skills.")
+    errors = [a for a in acts if a.startswith("ERROR")]
+    if errors:
+        eprint(f"WARNING: {len(errors)} item(s) failed and were rolled back; see ERROR lines above")
+        sys.exit(1)
 
 
 def cmd_disable(args):

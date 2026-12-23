@@ -178,6 +178,66 @@ class TestCleanup(Base):
         self.assertFalse((self.home / ".agents/skills-disabled/alpha-skill").exists())
 
 
+class TestUnifySafety(Base):
+    def test_unify_conflict_when_extra_files_differ(self):
+        write_skill(self.canonical, "same-name", "Same description text.", extra={"refs/note.md": "canonical version"})
+        claude = self.home / ".claude/skills"
+        write_skill(claude, "same-name", "Same description text.", extra={"refs/note.md": "claude version"})
+        r = self.run_cli("unify")
+        self.assertIn("CONFLICT", r.stdout)
+        self.assertTrue((claude / "same-name/SKILL.md").is_file())
+        self.assertNotEqual((claude / "same-name").is_symlink(), True)
+        self.assertIn("canonical version", (self.canonical / "same-name/refs/note.md").read_text())
+
+    def test_unify_rolls_back_promote_when_link_fails(self):
+        import importlib.util
+        old = os.environ.get("SKILLMGR_HOME")
+        os.environ["SKILLMGR_HOME"] = str(self.home)
+        try:
+            spec = importlib.util.spec_from_file_location("skillkeeper_rollback", SCRIPT)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            claude = self.home / ".claude/skills"
+            write_skill(claude, "promote-rollback", "Promote rollback candidate.")
+            def boom(name, link_path, copy_mode=False):
+                raise OSError("simulated link failure")
+            mod.make_link = boom
+            acts = mod.normalize_links(verbose=False)
+            self.assertTrue(any(a.startswith("ERROR promote") for a in acts), acts)
+            self.assertTrue((claude / "promote-rollback/SKILL.md").is_file())
+            self.assertFalse((self.canonical / "promote-rollback").exists())
+        finally:
+            if old is None:
+                os.environ.pop("SKILLMGR_HOME", None)
+            else:
+                os.environ["SKILLMGR_HOME"] = old
+
+    def test_unify_rolls_back_dedupe_when_link_fails(self):
+        import importlib.util
+        old = os.environ.get("SKILLMGR_HOME")
+        os.environ["SKILLMGR_HOME"] = str(self.home)
+        try:
+            spec = importlib.util.spec_from_file_location("skillkeeper_rollback2", SCRIPT)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            write_skill(self.canonical, "dedupe-rollback", "Dedupe rollback candidate.")
+            claude = self.home / ".claude/skills"
+            write_skill(claude, "dedupe-rollback", "Dedupe rollback candidate.")
+            def boom(name, link_path, copy_mode=False):
+                raise OSError("simulated link failure")
+            mod.make_link = boom
+            acts = mod.normalize_links(verbose=False)
+            self.assertTrue(any(a.startswith("ERROR dedupe") for a in acts), acts)
+            self.assertTrue((claude / "dedupe-rollback/SKILL.md").is_file())
+            self.assertFalse((claude / "dedupe-rollback").is_symlink())
+            self.assertTrue((self.canonical / "dedupe-rollback/SKILL.md").is_file())
+        finally:
+            if old is None:
+                os.environ.pop("SKILLMGR_HOME", None)
+            else:
+                os.environ["SKILLMGR_HOME"] = old
+
+
 class TestNestedLayouts(Base):
     """Hermes-style categorized dirs: skills live in category/<skill>/SKILL.md."""
 
