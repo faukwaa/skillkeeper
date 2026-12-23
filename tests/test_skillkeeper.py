@@ -238,6 +238,42 @@ class TestUnifySafety(Base):
                 os.environ["SKILLMGR_HOME"] = old
 
 
+    def test_unify_reports_destination_when_rollback_fails(self):
+        import importlib.util
+        old = os.environ.get("SKILLMGR_HOME")
+        os.environ["SKILLMGR_HOME"] = str(self.home)
+        try:
+            spec = importlib.util.spec_from_file_location("skillkeeper_rollback3", SCRIPT)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            claude = self.home / ".claude/skills"
+            write_skill(claude, "promote-fail", "Promote failure candidate.")
+            def boom(name, link_path, copy_mode=False):
+                raise OSError("simulated link failure")
+            mod.make_link = boom
+            real_move = mod.shutil.move
+            calls = {"n": 0}
+            def flaky_move(src, dst):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    return real_move(src, dst)
+                raise OSError("read-only host dir")
+            mod.shutil.move = flaky_move
+            try:
+                acts = mod.normalize_links(verbose=False)
+            finally:
+                mod.shutil.move = real_move
+            self.assertTrue(any(a.startswith("ERROR promote") and "ROLLBACK FAILED" in a for a in acts), acts)
+            self.assertIn(str(self.canonical / "promote-fail"), " ".join(acts))
+            self.assertTrue((self.canonical / "promote-fail/SKILL.md").is_file())
+            self.assertFalse((claude / "promote-fail").exists())
+        finally:
+            if old is None:
+                os.environ.pop("SKILLMGR_HOME", None)
+            else:
+                os.environ["SKILLMGR_HOME"] = old
+
+
 class TestNestedLayouts(Base):
     """Hermes-style categorized dirs: skills live in category/<skill>/SKILL.md."""
 

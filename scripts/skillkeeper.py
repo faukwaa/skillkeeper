@@ -774,6 +774,10 @@ def _remove_partial(path):
     return True
 
 
+class RollbackError(RuntimeError):
+    pass
+
+
 def _move_and_link(p, dest, name, copy_mode):
     """Move p -> dest, then recreate p as a link back. Rolls back if the link fails verification."""
     p, dest = Path(p), Path(dest)
@@ -784,13 +788,23 @@ def _move_and_link(p, dest, name, copy_mode):
         if not _link_back_ok(name, p, copy_mode):
             raise RuntimeError(f"link verification failed ({res})")
         return res
-    except Exception:
-        _remove_partial(p)
-        if (dest.exists() or dest.is_symlink()) and not p.exists() and not p.is_symlink():
+    except Exception as e:
+        failures = []
+        if not _remove_partial(p):
+            failures.append(f"could not remove partial path {p}")
+        keep = dest.exists() or dest.is_symlink()
+        restored = False
+        if keep and not p.exists() and not p.is_symlink():
             try:
                 shutil.move(str(dest), str(p))
-            except Exception:
-                pass
+                restored = True
+            except Exception as re:
+                failures.append(f"{type(re).__name__}: {re}")
+        if keep and not restored:
+            raise RollbackError(
+                f"{e}; ROLLBACK FAILED ({'; '.join(failures) or 'destination still present'}); "
+                f"skill content is preserved at {dest}; move it back to {p} and link manually"
+            ) from e
         raise
 
 
@@ -830,7 +844,8 @@ def normalize_links(verbose=True, copy_mode=None, dry_run=False):
                         res = _move_and_link(p, canon, p.name, copy_mode)
                         actions.append(f"promoted {p} -> {canon} ({res} {p})")
                     except Exception as e:
-                        actions.append(f"ERROR promote {p} -> {canon}: {e} (rolled back, left in place)")
+                        suffix = "ROLLBACK FAILED — content preserved at destination" if isinstance(e, RollbackError) else "rolled back, left in place"
+                        actions.append(f"ERROR promote {p} -> {canon}: {e} ({suffix})")
                 else:
                     actions.append(f"[dry-run] would promote {p} -> {canon} and link back")
             else:
@@ -841,7 +856,8 @@ def normalize_links(verbose=True, copy_mode=None, dry_run=False):
                             res = _move_and_link(p, bk, p.name, copy_mode)
                             actions.append(f"deduped {p} (identical copy -> backup {bk}), {res}")
                         except Exception as e:
-                            actions.append(f"ERROR dedupe {p}: {e} (rolled back, left in place)")
+                            suffix = "ROLLBACK FAILED — content preserved at destination" if isinstance(e, RollbackError) else "rolled back, left in place"
+                            actions.append(f"ERROR dedupe {p}: {e} ({suffix})")
                     else:
                         actions.append(f"[dry-run] would move identical duplicate {p} to backup and link back")
                 else:
