@@ -178,6 +178,74 @@ class TestCleanup(Base):
         self.assertFalse((self.home / ".agents/skills-disabled/alpha-skill").exists())
 
 
+class TestNestedLayouts(Base):
+    """Hermes-style categorized dirs: skills live in category/<skill>/SKILL.md."""
+
+    def setUp(self):
+        super().setUp()
+        self.hermes = self.home / ".hermes/skills"
+
+    def test_scan_discovers_nested_skills_and_duplicate_copies(self):
+        write_skill(self.canonical, "flat-skill", "A flat canonical skill.")
+        write_skill(self.hermes / "creative", "ascii-art", "Draw ASCII art in the terminal.")
+        write_skill(self.hermes / "research", "grounded-citations", "Add grounded citations to research notes.")
+        write_skill(self.hermes / "creative", "flat-skill", "A flat canonical skill.")  # duplicate copy
+        (self.hermes / "creative/DESCRIPTION.md").write_text("category notes", encoding="utf-8")
+        # top-level symlink to canonical must not be double-counted
+        try:
+            os.symlink("../../.agents/skills/flat-skill", self.hermes / "flat-skill", target_is_directory=True)
+        except OSError:
+            pass
+        r = self.run_cli("scan")
+        self.assertIn("4", r.stdout)
+        cat = json.loads((self.home / ".agents/skillkeeper/catalog.json").read_text())
+        self.assertEqual(cat["count"], 4)
+        self.assertIn("ascii-art", cat["skills"])
+        self.assertEqual(cat["skills"]["ascii-art"]["group"], "creative")
+        self.assertIn("grounded-citations", cat["skills"])
+        self.assertEqual(cat["skills"]["grounded-citations"]["group"], "research")
+        # duplicate copy is visible under a disambiguated id and reported as same-name
+        self.assertIn(".hermes:creative/flat-skill", cat["skills"])
+        self.assertIn("flat-skill", cat["issues"]["same_name"])
+
+    def test_unify_skips_nested_layout(self):
+        write_skill(self.hermes / "creative", "ascii-art", "Draw ASCII art in the terminal.")
+        write_skill(self.hermes / "research", "grounded-citations", "Add grounded citations to research notes.")
+        (self.hermes / "creative/DESCRIPTION.md").write_text("category notes", encoding="utf-8")
+        r = self.run_cli("unify")
+        self.assertIn("SKIP nested skill", r.stdout)
+        self.assertTrue((self.hermes / "creative/ascii-art/SKILL.md").is_file())
+        self.assertFalse((self.hermes / "creative/ascii-art").is_symlink())
+        self.assertTrue((self.hermes / "research/grounded-citations/SKILL.md").is_file())
+        self.assertTrue((self.hermes / "creative/DESCRIPTION.md").is_file())
+        self.assertFalse((self.canonical / "creative").exists())
+
+    def test_doctor_treats_nested_as_informational(self):
+        write_skill(self.canonical, "one", "第一类文档处理 skill。")
+        write_skill(self.hermes / "creative", "ascii-art", "Draw ASCII art in the terminal.")
+        self.run_cli("scan")
+        r = self.run_cli("doctor")
+        self.assertIn("nested layout", r.stdout)
+        self.assertNotIn("[not unified]", r.stdout)
+
+    def test_disable_detaches_nested_symlink_and_restore_recreates_it(self):
+        write_skill(self.canonical, "alpha-skill", "Alpha skill description text.")
+        cat_dir = self.hermes / "creative"
+        cat_dir.mkdir(parents=True, exist_ok=True)
+        link = cat_dir / "alpha-skill"
+        try:
+            os.symlink(os.path.relpath(self.canonical / "alpha-skill", cat_dir), link, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlink not permitted")
+        self.run_cli("scan")
+        self.run_cli("disable", "alpha-skill")
+        self.assertFalse(link.is_symlink())
+        self.assertTrue(cat_dir.is_dir())
+        self.run_cli("restore", "alpha-skill")
+        self.assertTrue(link.is_symlink())
+        self.assertTrue(link.resolve() == (self.canonical / "alpha-skill").resolve())
+
+
 class TestHookDoctor(Base):
     def test_hook_alerts_once_on_new_skill(self):
         write_skill(self.canonical, "existing-skill", "Existing skill about data pipelines.")

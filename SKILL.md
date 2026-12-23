@@ -13,6 +13,7 @@ Cross-agent skill governance: one catalog, one canonical store, similarity/confl
 
 - **Canonical store**: `~/.agents/skills/` (real skill dirs). Other agents' dirs are expected to be symlinks pointing here (fallback: copies when symlink is not allowed).
 - **Agent dirs**: `scripts/agents.json` maps 78 agents → global + project skill dirs (Claude Code `~/.claude/skills`, Codex `~/.agents/skills` + legacy `~/.codex/skills`, Cursor `~/.cursor/skills`, Gemini `~/.gemini/skills`, Qoder CN `~/.qoder-cn/skills`, ...). Run `sm agents` to see which are detected.
+- **Nested layouts**: agents like Hermes organize skills in category subdirs (`~/.hermes/skills/creative/<skill>/SKILL.md`). `scan`/`doctor` discover every nested `SKILL.md` recursively (stopping at skill dirs, skipping hidden dirs), record `group` as the category path, and `unify` never promotes nested skills — it leaves categorized layouts untouched.
 - **Data**: `~/.agents/skillkeeper/` — `catalog.json` (generated), `overrides.json` (category/summary/tags/note/aliases per skill id), `state.json`, `trash/`; disabled skills live in `~/.agents/skills-disabled/`.
 - Never rewrite upstream `SKILL.md` frontmatter to fix metadata — write to `overrides.json` via `classify`.
 

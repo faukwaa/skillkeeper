@@ -382,6 +382,73 @@ def _is_under(p, base):
         return False
 
 
+def iter_skill_dirs(root, _base=None):
+    """Yield (path, rel_posix) for every directory containing SKILL.md under root.
+
+    Descends through category directories that are not themselves skills (e.g. Hermes
+    `creative/<skill>/SKILL.md`). Stops at a skill dir, skips hidden dirs, and never
+    traverses through symlinked dirs.
+    """
+    root = Path(root)
+    base = Path(_base) if _base else root
+    if not root.is_dir():
+        return
+    try:
+        children = sorted(root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return
+    for c in children:
+        if c.name.startswith("."):
+            continue
+        if not c.is_dir():
+            continue
+        if (c / "SKILL.md").is_file():
+            yield c, c.relative_to(base).as_posix()
+            continue
+        if c.is_symlink():
+            continue
+        yield from iter_skill_dirs(c, base)
+
+
+def iter_broken_links(root):
+    """Yield broken symlinks under root (without following symlinked dirs)."""
+    root = Path(root)
+    if not root.is_dir():
+        return
+    try:
+        children = sorted(root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return
+    for c in children:
+        if c.name.startswith("."):
+            continue
+        if c.is_symlink():
+            if not c.exists():
+                yield c
+            continue
+        if c.is_dir() and not (c / "SKILL.md").is_file():
+            yield from iter_broken_links(c)
+
+
+def iter_symlinks(root):
+    """Yield symlinks under root, descending into category dirs but not into skill dirs."""
+    root = Path(root)
+    if not root.is_dir():
+        return
+    try:
+        children = sorted(root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return
+    for c in children:
+        if c.name.startswith("."):
+            continue
+        if c.is_symlink():
+            yield c
+            continue
+        if c.is_dir() and not (c / "SKILL.md").is_file():
+            yield from iter_symlinks(c)
+
+
 def collect_entries(cwd=None):
     ensure_dirs()
     cwd = Path(cwd or os.getcwd())
@@ -391,39 +458,40 @@ def collect_entries(cwd=None):
 
     # 1) canonical
     if CANONICAL.is_dir():
-        for p in sorted(CANONICAL.iterdir()):
-            if p.name.startswith("."):
-                continue
+        broken.extend(str(p) for p in iter_broken_links(CANONICAL))
+        for p, rel in iter_skill_dirs(CANONICAL):
             real = p.resolve()
             if not real.is_dir():
                 broken.append(str(p))
                 continue
-            lk = lock.get(p.name, {})
-            e = _entry_from_dir(p.name, p, real, AGENTS_DIR, "user",
+            lk = lock.get(rel, {}) or lock.get(p.name, {})
+            e = _entry_from_dir(rel, p, real, AGENTS_DIR, "user",
                                 extra={"installed_at": lk.get("installedAt"), "lock_source": lk.get("source")})
             if e:
-                entries[p.name] = e
+                entries[rel] = e
 
     # 2) other agent global dirs
     for info in existing_global_skill_dirs(include_canonical=False):
         d = info["path"]
         if d.resolve() == canon_resolved:
             continue
-        for p in sorted(d.iterdir()):
-            if p.name.startswith("."):
-                continue
-            if p.is_symlink() and not p.exists():
-                broken.append(str(p))
-                continue
-            if not p.is_dir():
-                continue
+        broken.extend(str(p) for p in iter_broken_links(d))
+        for p, rel in iter_skill_dirs(d):
             real = p.resolve()
             if _is_under(real, CANONICAL):
                 continue
-            if p.name in entries:
+            if p.name not in entries:
+                eid = p.name
+            else:
+                eid = f"{d.parent.name}:{rel}"
+            if eid in entries:
+                eid = f"{d.parent.name}:{rel}"
+            if eid in entries:
                 continue
-            eid = p.name if p.name not in entries else f"{d.parent.name}:{p.name}"
-            e = _entry_from_dir(eid, p, real, d.parent, "user", extra={"agents": info["agents"], "external": True})
+            extra = {"agents": info["agents"], "external": True}
+            if "/" in rel:
+                extra["group"] = rel.rsplit("/", 1)[0]
+            e = _entry_from_dir(eid, p, real, d.parent, "user", extra=extra)
             if e:
                 entries[eid] = e
 
@@ -450,16 +518,17 @@ def collect_entries(cwd=None):
     # 4) project-level dirs in cwd
     repo_name = cwd.name
     for pr in project_skill_dirs(cwd):
-        for p in sorted(pr.iterdir()):
-            if p.name.startswith("."):
-                continue
+        for p, rel in iter_skill_dirs(pr):
             real = p.resolve()
-            if not real.is_dir() or p.name in entries:
+            if not real.is_dir():
                 continue
             if _is_under(real, CANONICAL):
                 continue
-            eid = f"project:{repo_name}:{p.name}"
-            e = _entry_from_dir(eid, p, real, cwd, "project")
+            eid = f"project:{repo_name}:{rel}"
+            if eid in entries:
+                continue
+            extra = {"group": rel.rsplit("/", 1)[0]} if "/" in rel else None
+            e = _entry_from_dir(eid, p, real, cwd, "project", extra=extra)
             if e:
                 entries[eid] = e
 
@@ -682,17 +751,16 @@ def normalize_links(verbose=True, copy_mode=None, dry_run=False):
         d = info["path"]
         if d.resolve() == CANONICAL.resolve():
             continue
-        for p in sorted(d.iterdir()):
-            if p.name.startswith("."):
-                continue
+        for b in iter_broken_links(d):
+            target = os.readlink(b)
+            suffix = (os.sep + os.path.join(".agents", "skills", b.name)).replace("\\", "/")
+            if target.replace("\\", "/").endswith(suffix):
+                act(f"removed broken link {b}", b.unlink)
+        for p, rel in iter_skill_dirs(d):
             if p.is_symlink():
-                if not p.exists():
-                    target = os.readlink(p)
-                    suffix = (os.sep + os.path.join(".agents", "skills", p.name)).replace("\\", "/")
-                    if target.replace("\\", "/").endswith(suffix):
-                        act(f"removed broken link {p}", p.unlink)
                 continue
-            if not p.is_dir():
+            if "/" in rel:
+                actions.append(f"SKIP nested skill {p} (categorized layout preserved, left untouched)")
                 continue
             canon = CANONICAL / p.name
             if not canon.exists() and not canon.is_symlink():
@@ -728,17 +796,20 @@ def links_pointing_to(name):
     target = (CANONICAL / name).resolve()
     seen = set()
     for info in existing_global_skill_dirs(include_canonical=False):
-        p = info["path"] / name
-        if not p.is_symlink():
-            continue
-        ok = False
-        try:
-            ok = p.resolve() == target
-        except Exception:
-            ok = os.readlink(p).replace("\\", "/").endswith(f"/.agents/skills/{name}")
-        if ok and str(p) not in seen:
-            seen.add(str(p))
-            out.append(p)
+        for p in iter_symlinks(info["path"]):
+            ok = False
+            try:
+                ok = p.resolve() == target
+            except Exception:
+                ok = False
+            if not ok:
+                try:
+                    ok = os.readlink(p).replace("\\", "/").endswith(f"/.agents/skills/{name}")
+                except OSError:
+                    ok = False
+            if ok and str(p) not in seen:
+                seen.add(str(p))
+                out.append(p)
     return out
 
 
@@ -1059,9 +1130,7 @@ def cmd_doctor(args):
         print(f"[stale] {len(missing)} catalog entr(y/ies) missing on disk: {', '.join(missing)} -> run scan")
     now_broken = []
     for info in existing_global_skill_dirs(include_canonical=False):
-        for p in info["path"].iterdir():
-            if p.is_symlink() and not p.exists():
-                now_broken.append(str(p))
+        now_broken.extend(str(p) for p in iter_broken_links(info["path"]))
     if now_broken:
         issues += 1
         print(f"[broken links] {len(now_broken)}: " + "; ".join(now_broken[:10]))
@@ -1074,14 +1143,20 @@ def cmd_doctor(args):
         for s, a, b, _ in pairs[:10]:
             print(f"    {s:.2f} {a} <-> {b}")
     # non-symlinked duplicates across agent dirs
-    dup_real = []
+    dup_real, nested_real = [], []
     for info in existing_global_skill_dirs(include_canonical=False):
-        for p in info["path"].iterdir():
-            if p.is_dir() and not p.is_symlink() and not p.name.startswith("."):
+        for p, rel in iter_skill_dirs(info["path"]):
+            if p.is_symlink() or _is_under(p.resolve(), CANONICAL):
+                continue
+            if "/" in rel:
+                nested_real.append(str(p))
+            else:
                 dup_real.append(str(p))
     if dup_real:
         issues += 1
         print(f"[not unified] {len(dup_real)} real skill dir(s) outside canonical store (run `unify`): " + ", ".join(dup_real[:10]))
+    if nested_real:
+        print(f"[nested layout] {len(nested_real)} categorized skill(s) left in place (scan includes them; unify skips nested layouts): " + ", ".join(nested_real[:5]) + (" ..." if len(nested_real) > 5 else ""))
     dis = [p.name for p in DISABLED.iterdir() if p.is_dir() and not p.name.startswith(".")] if DISABLED.is_dir() else []
     trash = [p.name for p in TRASH.glob("*.tar.gz")] if TRASH.is_dir() else []
     print(f"disabled: {len(dis)}, trash backups: {len(trash)}, catalog: {cat['generated_at']}")
