@@ -782,7 +782,16 @@ def _move_and_link(p, dest, name, copy_mode):
     """Move p -> dest, then recreate p as a link back. Rolls back if the link fails verification."""
     p, dest = Path(p), Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(p), str(dest))
+    try:
+        shutil.move(str(p), str(dest))
+    except Exception as e:
+        if dest.exists() or dest.is_symlink():
+            shell = f"; original path {p} may remain as an empty shell" if p.exists() or p.is_symlink() else ""
+            raise RollbackError(
+                f"move failed midway: {e}; ROLLBACK FAILED (content already moved); "
+                f"skill content is preserved at {dest}; move it back to {p} and link manually{shell}"
+            ) from e
+        raise
     try:
         res = make_link(name, p, copy_mode)
         if not _link_back_ok(name, p, copy_mode):

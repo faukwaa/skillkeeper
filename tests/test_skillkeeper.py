@@ -274,6 +274,47 @@ class TestUnifySafety(Base):
                 os.environ["SKILLMGR_HOME"] = old
 
 
+    def test_unify_reports_destination_when_move_fails_midway(self):
+        import importlib.util
+        old = os.environ.get("SKILLMGR_HOME")
+        os.environ["SKILLMGR_HOME"] = str(self.home)
+        try:
+            spec = importlib.util.spec_from_file_location("skillkeeper_rollback4", SCRIPT)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            claude = self.home / ".claude/skills"
+            write_skill(claude, "locked", "Skill in read-only host dir.")
+            real_move = mod.shutil.move
+            real_copytree = mod.shutil.copytree
+            def partial_move(src, dst):
+                # mimic shutil.move copying to dst then failing to rmtree src
+                real_copytree(src, dst)
+                for child in list(Path(src).iterdir()):
+                    if child.is_dir():
+                        import shutil as _sh
+                        _sh.rmtree(child)
+                    else:
+                        child.unlink()
+                raise PermissionError(13, "Permission denied")
+            mod.shutil.move = partial_move
+            try:
+                acts = mod.normalize_links(verbose=False)
+            finally:
+                mod.shutil.move = real_move
+            self.assertTrue(any(a.startswith("ERROR promote") and "ROLLBACK FAILED" in a for a in acts), acts)
+            joined = " ".join(acts)
+            self.assertIn(str(self.canonical / "locked"), joined)
+            self.assertIn(str(claude / "locked"), joined)
+            self.assertTrue((self.canonical / "locked/SKILL.md").is_file())
+            self.assertTrue((claude / "locked").is_dir())
+            self.assertFalse((claude / "locked/SKILL.md").exists())
+        finally:
+            if old is None:
+                os.environ.pop("SKILLMGR_HOME", None)
+            else:
+                os.environ["SKILLMGR_HOME"] = old
+
+
 class TestNestedLayouts(Base):
     """Hermes-style categorized dirs: skills live in category/<skill>/SKILL.md."""
 
